@@ -49,6 +49,7 @@ generateOutputPath f outputFormat = do
         OutputForSyDeIRJSON -> "json"
         OutputProceduralIR -> "procedural-ir"
         OutputSchedule -> "schedule"
+        OutputForSyDeIO -> "forsyde-io"
   createDirectoryIfMissing True outputDir
   pure (outputDir </> f)
 
@@ -60,6 +61,7 @@ generateDefaultFileName f OutputForSyDeIR = f ++ ".fir"
 generateDefaultFileName f OutputForSyDeIRJSON = f ++ ".json"
 generateDefaultFileName f OutputProceduralIR = f ++ ".pir"
 generateDefaultFileName f OutputSchedule = f ++ ".sched"
+generateDefaultFileName f OutputForSyDeIO = f ++ ".fiodl"
 
 setupCOutput :: FilePath -> Output -> InputType -> IRSystem -> Schedule -> IO FilePath
 setupCOutput inputPath outputVal effectiveInputType forsydeIR schedule = do

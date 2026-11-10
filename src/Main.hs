@@ -13,6 +13,8 @@ import Compiler.Scheduler.Common (SchedulingStrategy (..), Schedule (..))
 import Options.Applicative
 import Utilities.OutputHandler (write_output, setupCOutput)
 
+import Compiler.ForSyDeIO (prettyForSyDeIO)
+
 {-
 
     Specification
@@ -87,6 +89,9 @@ run (Arguments (InputFile input_file) output_file outputType target inputType ru
                   cFilePath <- setupCOutput input_file output_file effectiveInputType forsydeIR sched
                   writeFile cFilePath outputString
           (outputString, Just io)
+        OutputForSyDeIO -> do
+          let (forsydeIR, _) = translateCoreHelper dflags core
+          (prettyForSyDeIO forsydeIR, Nothing)
   case iomaybe of
     Nothing -> 
       write_output output_file outputType outputIR input_file
