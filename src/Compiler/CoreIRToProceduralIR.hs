@@ -3,7 +3,12 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Compiler.CoreIRToProceduralIR where
+module Compiler.CoreIRToProceduralIR
+  ( FunctionContent (..),
+    translateIRFunction,
+    translateIRFunctionPartial,
+  )
+where
 
 import Compiler.CoreIR (prettyCoreAlt)
 import Compiler.CoreType (translateCoreTypeToIR)
@@ -82,9 +87,19 @@ translateIRFunction function dflags constructors =
             actor : _ ->
               let (parameterList, context1) = getParameterList context actor typeDef
                   functionDeclarationGlobal = getFunctionDeclaration parameterList functionId typeDef
-                  context2 = translateFunctionExpr context1 0 0 functionExpr
+                  (context2, _) = translateFunctionExpr context1 0 0 functionExpr
                   functionDefinitionGlobal = getFunctionDefinition context2 parameterList functionId typeDef
                in Just (functionDeclarationGlobal, Just functionDefinitionGlobal)
+
+-- | Like translateIRFunction, but only for getting the functionContentList.
+-- Only used by ForSyDeIO.hs.
+translateIRFunctionPartial :: DynFlags -> IRConstructor -> CoreExpr -> [FunctionContent]
+translateIRFunctionPartial dflags actor functionExpr =
+  let context = initialTranslationContext dflags
+      (_parameterList, context1) = getParameterList context actor ([], [])
+      (_context2, functionList) = translateFunctionExpr context1 0 0 functionExpr
+  in functionList
+  
 
 -- Helper function which returns the `IRActor`s associated with a provided
 -- function id
@@ -126,7 +141,7 @@ getFunctionDefinition context parametersList functionId typeDef =
 -- IR scope. The input id argument represents the current input being pattern
 -- matched. The input index argument represents index of the input the pattern
 -- matched binder represents.
-translateFunctionExpr :: TranslationContext -> Int -> Int -> CoreExpr -> TranslationContext
+translateFunctionExpr :: TranslationContext -> Int -> Int -> CoreExpr -> (TranslationContext, [FunctionContent])
 translateFunctionExpr context inputId inputIndex expr = case expr of
   -- Explicitly ignore lambdas refering to type-level binders
   Lam b e | (isTyCoVar b || (isPredTy . varType) b) -> translateFunctionExpr context inputId inputIndex e
@@ -161,21 +176,21 @@ translateFunctionExpr context inputId inputIndex expr = case expr of
     Just newInputId ->
       -- Pattern matching on a new function input pass new input id and reset
       -- index to zero
-      let context1 = translateAltList context alts (Just (Var i)) newInputId 0
-       in context1
+      let (context1, functionContentList) = translateAltList context alts (Just (Var i)) newInputId 0 []
+       in (context1, functionContentList)
     Nothing ->
       -- Still pattern maching on previous function input continue passing
       -- current input id and increment input index
-      let context1 = translateAltList context alts (Just (Var i)) inputId (inputIndex + 1)
-       in context1
+      let (context1, functionContentList) = translateAltList context alts (Just (Var i)) inputId (inputIndex + 1) []
+       in (context1, functionContentList)
   Case scrExpr _ _ty alts ->
-    translateAltList context alts (Just scrExpr) inputId inputIndex
+    translateAltList context alts (Just scrExpr) inputId inputIndex []
   -- Reached the main content of the function
   _ ->
     let functionContentList = translateOutputExprToFunctionContentList context expr []
         scopeStmt = translateFunctionContent context functionContentList
         context1 = context {scope = scopeStmt}
-     in context1
+     in (context1, functionContentList)
 
 -- | Attempts to translate a single non-list CoreExpr (such as a case scrutinee)
 -- into a Procedural IR Expression.
@@ -205,19 +220,18 @@ translateCoreExprToExpr context expr =
 
 -- | Helper function which identifies a binder as a function input and updates
 -- the translation context with its associated Procedural IR expression
-translateAltList :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> TranslationContext
-translateAltList context alts cond inputId inputIndex = case alts of
-  [] -> context
+translateAltList :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> [FunctionContent] -> (TranslationContext, [FunctionContent])
+translateAltList context alts cond inputId inputIndex functionContentList = case alts of
+  [] -> (context, functionContentList)
   -- For all alternatives in alts, check if alt is a branching alternative...
-  _
-    | any isBranchAlt alts ->
-        translateBranch context alts cond inputId inputIndex
+  _ | any isBranchAlt alts ->
+        translateBranch context alts cond inputId inputIndex functionContentList
   -- ...otherwise fall through and deconstruct alt list
   (Alt (DataAlt dc) ids e) : altsTail -> case showPpr (flags context) dc of
     -- An empty list pattern match indicates the end of function input
     "[]" ->
-      let context1 = translateFunctionExpr context inputId inputIndex e
-       in translateAltList context1 altsTail cond inputId inputIndex
+      let (context1, functionContentList1) = translateFunctionExpr context inputId inputIndex e
+       in translateAltList context1 altsTail cond inputId inputIndex functionContentList1
     -- A cons pattern match indicates a new function input, the following
     -- builds the associated variable expression for the input and updates the
     -- translation context
@@ -227,8 +241,8 @@ translateAltList context alts cond inputId inputIndex = case alts of
           typeTranslation = cUnionField inputType
           variableExpression = EMemberAccess (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex))) (typeTranslation)
           context1 = context {functionVariables = (variableId, variableExpression) : functionVariables context}
-          context2 = translateFunctionExpr context1 inputId inputIndex e
-       in translateAltList context2 altsTail cond inputId inputIndex
+          (context2, functionContentList1) = translateFunctionExpr context1 inputId inputIndex e
+       in translateAltList context2 altsTail cond inputId inputIndex functionContentList1
     -- Special case for integer
     -- Aliases the unboxed binder to the same expression as Int conditional
     "I#" ->
@@ -238,11 +252,11 @@ translateAltList context alts cond inputId inputIndex = case alts of
                 Just expr -> context {functionVariables = (IRVar unboxedVar, expr) : functionVariables context}
                 Nothing -> context
             _ -> context
-          context2 = translateFunctionExpr context1 inputId inputIndex e
-       in translateAltList context2 altsTail cond inputId inputIndex
+          (context2, functionContentList1) = translateFunctionExpr context1 inputId inputIndex e
+       in translateAltList context2 altsTail cond inputId inputIndex functionContentList1
     _ -> error ("translateAltList - unsupported data alt: " ++ showPpr (flags context) dc)
   -- Skip DEFAULT pattern match, ignoring base case since not translating errors
-  (Alt DEFAULT _ _) : altsTail -> translateAltList context altsTail cond inputId inputIndex
+  (Alt DEFAULT _ _) : altsTail -> translateAltList context altsTail cond inputId inputIndex functionContentList
   alt : _ -> error ("translateAltList - unsupported alt: " ++ prettyCoreAlt (flags context) alt)
   where
     -- Helper to check for alt representing branch
@@ -251,8 +265,8 @@ translateAltList context alts cond inputId inputIndex = case alts of
     isBranchAlt _ = False
 
 -- | Translates branching on an unboxed literal into an SIf statement
-translateBranch :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> TranslationContext
-translateBranch context alts cond inputId inputIndex =
+translateBranch :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> [FunctionContent] -> (TranslationContext, [FunctionContent])
+translateBranch context alts cond inputId inputIndex functionContentList =
   let targetExpr = case cond of
         Just scrExpr -> translateCoreExprToExpr context scrExpr
         Nothing -> error "translateBranch - missing scrutinee expression for condition"
@@ -282,8 +296,8 @@ translateBranch context alts cond inputId inputIndex =
       -- Construct SIf with the else branch
       topIfStmt = case maybeBooleanBranches of
         Just (targetExpr1, thenExpr, elseExpr) ->
-          let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
-              contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
+          let (contextThen, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+              (contextElse, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
               thenScope = ensureScope (scope contextThen)
               elseScope = Just (ensureScope (scope contextElse))
            in SIf targetExpr1 thenScope elseScope
@@ -303,7 +317,7 @@ translateBranch context alts cond inputId inputIndex =
               -- Translate DEFAULT branch (if present) to serve as the innermost else scope
               baseElseScope = case maybeDefaultExpr of
                 Just defExpr ->
-                  let contextDef = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
+                  let (contextDef, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
                    in Just (ensureScope (scope contextDef))
                 Nothing -> Nothing
 
@@ -311,7 +325,7 @@ translateBranch context alts cond inputId inputIndex =
 
               -- Build an SIf node for each literal branch, nesting the remaining branches in the else scope
               buildIf (condExpr, thenExpr) currentElse =
-                let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+                let (contextThen, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
                     thenScope = ensureScope (scope contextThen)
                     elseScope = currentElse
                  in Just (SIf condExpr thenScope elseScope)
@@ -323,7 +337,7 @@ translateBranch context alts cond inputId inputIndex =
       existingStmts = case scope context of
         SScope stmts -> stmts
         other -> [other]
-   in context {scope = SScope (existingStmts ++ [topIfStmt])}
+   in (context {scope = SScope (existingStmts ++ [topIfStmt])}, functionContentList)
 
 -- | Translates the main `CoreExpr` of an `IRFunction` into a list of
 -- `FunctionContent`. The returned `FunctionContent` list is in reverse polish

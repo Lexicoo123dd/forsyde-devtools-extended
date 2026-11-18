@@ -91,7 +91,7 @@ run (Arguments (InputFile input_file) output_file outputType target inputType ru
           (outputString, Just io)
         OutputForSyDeIO -> do
           let (forsydeIR, _) = translateCoreHelper dflags core
-          (prettyForSyDeIO forsydeIR, Nothing)
+          (prettyForSyDeIO dflags forsydeIR, Nothing)
   case iomaybe of
     Nothing -> 
       write_output output_file outputType outputIR input_file
