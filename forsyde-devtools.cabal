@@ -54,6 +54,7 @@ library
     Compiler.CoreIRToForSyDeIR.System
     Compiler.CoreIRToProceduralIR
     Compiler.CoreType
+    Compiler.ForSyDeIO
     Compiler.ForSyDeIR
     Compiler.ForSyDeIRToProceduralIR
     Compiler.ForSyDeIRToProceduralIR.Common
@@ -168,6 +169,7 @@ test-suite forsyde-devtools-test
 
   other-modules:
     ComparisonSpec
+    ForSyDeIOSpec
     ForSyDeIRSpec
     LSPUriSpec
     ProceduralIRSpec
