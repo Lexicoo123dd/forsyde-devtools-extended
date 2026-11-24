@@ -104,6 +104,7 @@ data Expression
   | EMemberAccess Expression String -- expr.string
   | EPointerAccess Expression String -- expr->string
   | EParen Expression -- (expr)
+  | ECast DataType Expression
   deriving (Show)
 
 -- -- Compatibility patterns backed by the shared DataLiteral type.
@@ -207,6 +208,7 @@ prettyType currentType = case currentType of
       (prettyType ty)
 
 prettyExpression :: Expression -> String
+prettyExpression (ECast dataType expr) = parens (show dataType) ++ parens (show expr)
 prettyExpression (EVar x) = "EVar" ++ parens (quotes x)
 prettyExpression (ELit lit) = "ELit" ++ parens (show lit)
 prettyExpression (EString s) = "EString" ++ parens (show s)
