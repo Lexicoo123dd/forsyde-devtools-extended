@@ -4,6 +4,7 @@ import ArgumentsMain (InputType (Predefined, StdIn), Runs (Limited, Perpetual))
 import Compiler.CoreIRToProceduralIR (translateIRFunction)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
+import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
 import Compiler.Types (cFormatSpecifier, cUnionField, literalFormatSpecifier, translateLiteral)
 import GHC hiding (targetId)
 
@@ -53,9 +54,12 @@ initialTranslationContext dflags input r lookupSignalList bList inputList output
 -- | Translates a ForSyDe IR `IRSystem` into a Procedural IR `Program`. Requires
 -- the schedule, buffer, and delay buffer lists from the SDF scheduler as an
 -- input. Also requires an associated list of signals for lookups.
-translateIRSystemToProgram :: DynFlags -> [IRId] -> [(IRId, Int)] -> [(IRId, IRId)] -> [(IRId, IRSignal)] -> InputType -> Runs -> IRSystem -> Program
-translateIRSystemToProgram dflags scheduleList bufferList delayBufferList lookupSignalList input r (IRSystem (inputList, outputList) constructors _signalList functionList) =
-  let initialContext = initialTranslationContext dflags input r lookupSignalList bufferList inputList outputList delayBufferList
+translateIRSystemToProgram :: DynFlags -> Schedule -> [(IRId, IRSignal)] -> InputType -> Runs -> IRSystem -> Program
+translateIRSystemToProgram dflags sched lookupSignalList input r (IRSystem (inputList, outputList) constructors _signalList functionList) =
+  let scheduleList = recordToFlatSchedule sched
+      bufferList = schedBufferSizes sched
+      delayBufferList = schedDelayBuffers sched 
+      initialContext = initialTranslationContext dflags input r lookupSignalList bufferList inputList outputList delayBufferList
       context1 = foldl' translateIRConstructor initialContext constructors
       context2 = foldl' translateBuffer context1 bufferList
       context3 = foldl' (translateIRFunctionToGlobals constructors) context2 functionList
@@ -162,25 +166,11 @@ translateBuffer initialContext (bufferId, bufferSize) =
             else
               initialContext {initBuffers = initStmt : initBuffers initialContext, freeBuffers = freeStmt : freeBuffers initialContext}
 
-irLiteralToExpression :: DataLiteral -> Expression
-irLiteralToExpression = ELit
-
-irLiteralToFormat :: DataLiteral -> String
-irLiteralToFormat lit = literalFormatSpecifier lit ++ "\n"
-
-irTypeToFormat :: DataType -> String
-irTypeToFormat = cFormatSpecifier
-
-translateIRTypeToUnionField :: DataType -> String
-translateIRTypeToUnionField = cUnionField
-
 getSignalType :: TranslationContext -> IRId -> DataType
 getSignalType context signalId =
   case lookup signalId (lookupSignals context) of
     Just (IRSignal _ signalType _ _) -> signalType
     Nothing -> error ("getSignalType - signal not found: " ++ show signalId)
-
--- TODO: This function might break the delay tokens, dont know
 
 -- | Translates an `IRConstructor` into a set of statements which are used to
 -- update the `TranslationContext`.
@@ -196,8 +186,7 @@ translateIRConstructor initialContext constructor = case constructor of
                 foldDelayTokens acc token =
                   let stmt =
                         if elem bufferId (systemOutputs initialContext)
-                          -- TODO: Match the output with the actor on the signal
-                          then SExpr (ECall "printf" [EString (irLiteralToFormat token), irLiteralToExpression token])
+                          then SExpr (ECall "printf" [EString (literalFormatSpecifier token ++ "\n"), ELit token])
                           else
                             SExpr
                               ( ECall
@@ -205,7 +194,7 @@ translateIRConstructor initialContext constructor = case constructor of
                                   [ EVar $ show bufferId,
                                     EVar
                                       ( "(token){."
-                                          ++ translateIRTypeToUnionField (getSignalType initialContext outputSignal)
+                                          ++ cUnionField (getSignalType initialContext outputSignal)
                                           ++ " = "
                                           ++ translateLiteral token
                                           ++ "}"
@@ -269,11 +258,11 @@ translateIRConstructor initialContext constructor = case constructor of
                             "status"
                             ( ECall
                                 "scanf"
-                                [ EString (irTypeToFormat (getSignalType initialContext signalId)),
+                                [ EString (cFormatSpecifier (getSignalType initialContext signalId)),
                                   EReference
                                     ( EMemberAccess
                                         (EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i"))
-                                        (translateIRTypeToUnionField (getSignalType initialContext signalId))
+                                        (cUnionField (getSignalType initialContext signalId))
                                     )
                                 ]
                             )
@@ -328,7 +317,7 @@ translateIRConstructor initialContext constructor = case constructor of
                   scopeStmt =
                     SScope
                       [ SExpr (ECall "read_token" [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
-                        SExpr (ECall "printf" [EString (irTypeToFormat (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId ++ "." ++ (translateIRTypeToUnionField (getSignalType initialContext signalId)))])
+                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId ++ "." ++ (cUnionField (getSignalType initialContext signalId)))])
                       ]
 
                   forStmt =

@@ -281,12 +281,12 @@ translateBranch context alts cond inputId inputIndex =
 
       -- Construct SIf with the else branch
       topIfStmt = case maybeBooleanBranches of
-        Just (targetExpr, thenExpr, elseExpr) ->
+        Just (targetExpr1, thenExpr, elseExpr) ->
           let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
               contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
               thenScope = ensureScope (scope contextThen)
               elseScope = Just (ensureScope (scope contextElse))
-           in SIf targetExpr thenScope elseScope
+           in SIf targetExpr1 thenScope elseScope
         _ ->
           -- Extract comparison condition and body from an alternative
           let extractBranch = \case

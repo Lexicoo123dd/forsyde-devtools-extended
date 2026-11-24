@@ -43,21 +43,23 @@ library
     ArgumentsMain
     Compiler.CoreIR
     Compiler.CoreIRToForSyDeIR
-    Compiler.CoreIRToProceduralIR
-    Compiler.ForSyDeIR
-    Compiler.ForSyDeIRToProceduralIR
-    Compiler.GHCCoreAPI
-    Compiler.ProceduralIR
-    Compiler.ProceduralIRToC
-    Compiler.Scheduler.SDFSchedule
-    Compiler.Types
-    Compiler.CoreType
     Compiler.CoreIRToForSyDeIR.Context
     Compiler.CoreIRToForSyDeIR.CoreAnalysis
     Compiler.CoreIRToForSyDeIR.Function
     Compiler.CoreIRToForSyDeIR.Process
     Compiler.CoreIRToForSyDeIR.Signal
     Compiler.CoreIRToForSyDeIR.System
+    Compiler.CoreIRToProceduralIR
+    Compiler.CoreType
+    Compiler.ForSyDeIR
+    Compiler.ForSyDeIRToProceduralIR
+    Compiler.GHCCoreAPI
+    Compiler.ProceduralIR
+    Compiler.ProceduralIRToC
+    Compiler.SchedulerMain
+    Compiler.Scheduler.Common
+    Compiler.Scheduler.Greedy
+    Compiler.Types
     LSP.Uri
     Utilities
     Visualiser.SKGraphSchema
@@ -81,21 +83,23 @@ executable forsyde-compiler-exe
     ArgumentsMain
     Compiler.CoreIR
     Compiler.CoreIRToForSyDeIR
-    Compiler.CoreIRToProceduralIR
-    Compiler.ForSyDeIR
-    Compiler.ForSyDeIRToProceduralIR
-    Compiler.GHCCoreAPI
-    Compiler.ProceduralIR
-    Compiler.ProceduralIRToC
-    Compiler.Scheduler.SDFSchedule
-    Compiler.Types
-    Compiler.CoreType
     Compiler.CoreIRToForSyDeIR.Context
     Compiler.CoreIRToForSyDeIR.CoreAnalysis
     Compiler.CoreIRToForSyDeIR.Function
     Compiler.CoreIRToForSyDeIR.Process
     Compiler.CoreIRToForSyDeIR.Signal
     Compiler.CoreIRToForSyDeIR.System
+    Compiler.CoreIRToProceduralIR
+    Compiler.CoreType
+    Compiler.ForSyDeIR
+    Compiler.ForSyDeIRToProceduralIR
+    Compiler.GHCCoreAPI
+    Compiler.ProceduralIR
+    Compiler.ProceduralIRToC
+    Compiler.SchedulerMain
+    Compiler.Scheduler.Common
+    Compiler.Scheduler.Greedy
+    Compiler.Types
     Utilities
 
 executable forsyde-lsp-exe
@@ -110,18 +114,20 @@ executable forsyde-lsp-exe
   other-modules:
     Compiler.CoreIR
     Compiler.CoreIRToForSyDeIR
-    Compiler.ForSyDeIR
-    Compiler.GHCCoreAPI
-    Compiler.ProceduralIR
-    Compiler.Scheduler.SDFSchedule
-    Compiler.Types
-    Compiler.CoreType
     Compiler.CoreIRToForSyDeIR.Context
     Compiler.CoreIRToForSyDeIR.CoreAnalysis
     Compiler.CoreIRToForSyDeIR.Function
     Compiler.CoreIRToForSyDeIR.Process
     Compiler.CoreIRToForSyDeIR.Signal
     Compiler.CoreIRToForSyDeIR.System
+    Compiler.CoreType
+    Compiler.ForSyDeIR
+    Compiler.GHCCoreAPI
+    Compiler.ProceduralIR
+    Compiler.SchedulerMain
+    Compiler.Scheduler.Common
+    Compiler.Scheduler.Greedy
+    Compiler.Types
     LSP.API
     LSP.Arguments
     LSP.Uri

@@ -46,6 +46,7 @@ data IRId
   = IRVar Var
   | IRString String
   | Empty
+  deriving (Ord)
 
 coreLiteralToIR :: Literal -> Maybe DataLiteral
 coreLiteralToIR lit =
