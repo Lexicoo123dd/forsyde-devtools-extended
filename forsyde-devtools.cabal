@@ -65,7 +65,8 @@ library
     Compiler.Scheduler.HuLevel
     Compiler.Types
     LSP.Uri
-    Utilities
+    Utilities.OutputHandler
+    Utilities.Utilities
     Visualiser.SKGraphSchema
     Visualiser.KLighD
 
@@ -105,7 +106,8 @@ executable forsyde-compiler-exe
     Compiler.Scheduler.Greedy
     Compiler.Scheduler.HuLevel
     Compiler.Types
-    Utilities
+    Utilities.OutputHandler
+    Utilities.Utilities
 
 executable forsyde-lsp-exe
   import: common-options
@@ -117,6 +119,7 @@ executable forsyde-lsp-exe
 
   build-depends: forsyde-devtools
   other-modules:
+    ArgumentsMain
     Compiler.CoreIR
     Compiler.CoreIRToForSyDeIR
     Compiler.CoreIRToForSyDeIR.Context
@@ -125,8 +128,10 @@ executable forsyde-lsp-exe
     Compiler.CoreIRToForSyDeIR.Process
     Compiler.CoreIRToForSyDeIR.Signal
     Compiler.CoreIRToForSyDeIR.System
+    Compiler.CoreIRToProceduralIR
     Compiler.CoreType
     Compiler.ForSyDeIR
+    Compiler.ForSyDeIRToProceduralIR
     Compiler.GHCCoreAPI
     Compiler.ProceduralIR
     Compiler.SchedulerMain
@@ -139,7 +144,8 @@ executable forsyde-lsp-exe
     LSP.Uri
     Visualiser.SKGraphSchema
     Visualiser.KLighD
-    Utilities
+    Utilities.OutputHandler
+    Utilities.Utilities
 
 test-suite forsyde-devtools-test
   import: common-options
