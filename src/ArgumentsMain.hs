@@ -40,6 +40,7 @@ data Target
 data InputType
   = StdIn
   | Predefined
+  deriving (Eq)
 
 data Runs
   = Limited Int
@@ -97,7 +98,7 @@ outputFile =
         <> long "output"
         <> metavar "OUTPUT"
         <> value (OutputFile ("main", NoFileExtension))
-        <> help "Output filename"
+        <> help "Output filename/project name"
     )
 
 outputFileStdOut :: Parser Output
