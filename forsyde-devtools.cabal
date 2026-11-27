@@ -56,6 +56,9 @@ library
     Compiler.CoreType
     Compiler.ForSyDeIR
     Compiler.ForSyDeIRToProceduralIR
+    Compiler.ForSyDeIRToProceduralIR.Common
+    Compiler.ForSyDeIRToProceduralIR.MultiCore
+    Compiler.ForSyDeIRToProceduralIR.SingleCore
     Compiler.GHCCoreAPI
     Compiler.ProceduralIR
     Compiler.ProceduralIRToC
@@ -98,6 +101,9 @@ executable forsyde-compiler-exe
     Compiler.CoreType
     Compiler.ForSyDeIR
     Compiler.ForSyDeIRToProceduralIR
+    Compiler.ForSyDeIRToProceduralIR.Common
+    Compiler.ForSyDeIRToProceduralIR.MultiCore
+    Compiler.ForSyDeIRToProceduralIR.SingleCore
     Compiler.GHCCoreAPI
     Compiler.ProceduralIR
     Compiler.ProceduralIRToC
@@ -132,6 +138,9 @@ executable forsyde-lsp-exe
     Compiler.CoreType
     Compiler.ForSyDeIR
     Compiler.ForSyDeIRToProceduralIR
+    Compiler.ForSyDeIRToProceduralIR.Common
+    Compiler.ForSyDeIRToProceduralIR.MultiCore
+    Compiler.ForSyDeIRToProceduralIR.SingleCore
     Compiler.GHCCoreAPI
     Compiler.ProceduralIR
     Compiler.SchedulerMain
