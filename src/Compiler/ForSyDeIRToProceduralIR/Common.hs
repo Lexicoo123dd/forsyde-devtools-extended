@@ -23,6 +23,7 @@ data TranslationContext = TranslationContext
   { flags :: DynFlags, -- Stores `DynFlags` for safely obtaining strings
     inputType :: InputType, -- Type of input handling for the program (stin or predefined)
     runs :: Runs, -- In case of predefined input, how many times to run the SDF model
+    benchmarkEnabled :: Bool, -- Whether to emit BENCH_START and BENCH_END hooks or not
     lookupSignals :: [(IRId, IRSignal)],
     actors :: [(IRId, [Statement])], -- Associated list of actor ids and statements
     signals :: [(IRId, Statement)], -- Associated list of signal ids and statement

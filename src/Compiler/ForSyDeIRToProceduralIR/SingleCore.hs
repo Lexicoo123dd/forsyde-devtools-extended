@@ -99,8 +99,10 @@ translateContextToMain context scheduleList =
           ++ reverse (initBuffers context)
           ++ reverse (ioTokens context)
           ++ reverse (initDelay context)
+      benchStartStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_START" [])] else []
+      benchEndStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_END" [])] else []
       mainFreeStmts = reverse (freeBuffers context) ++ [SReturn (Just (ELit (LInt 0)))]
-      mainBody = SScope (mainInitStmts ++ [whileStmt] ++ mainFreeStmts)
+      mainBody = SScope (mainInitStmts ++ benchStartStmts ++ [whileStmt] ++ benchEndStmts ++ mainFreeStmts)
    in GFuncDef Nothing (TData TInt) "main" [] ([], []) mainBody
 
 -- | Returns a list of statements corresponding to actor function calls based

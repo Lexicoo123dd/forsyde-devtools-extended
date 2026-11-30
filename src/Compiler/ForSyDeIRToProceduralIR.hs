@@ -14,12 +14,13 @@ import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
 import Data.List (find)
 import GHC hiding (Target, targetId)
 
-initialTranslationContext :: DynFlags -> InputType -> Runs -> [(IRId, IRSignal)] -> [(IRId, Int)] -> [IRId] -> [IRId] -> [(IRId, IRId)] -> TranslationContext
-initialTranslationContext dflags input r lookupSignalList bList inputList outputList delayBufferList =
+initialTranslationContext :: DynFlags -> InputType -> Runs -> Bool -> [(IRId, IRSignal)] -> [(IRId, Int)] -> [IRId] -> [IRId] -> [(IRId, IRId)] -> TranslationContext
+initialTranslationContext dflags input r benchmark lookupSignalList bList inputList outputList delayBufferList =
   TranslationContext
     { flags = dflags,
       inputType = input,
       runs = r,
+      benchmarkEnabled = benchmark,
       lookupSignals = lookupSignalList,
       actors = [],
       signals = [],
@@ -63,12 +64,12 @@ generateInputHeader (IRSystem (inputList, _) _ irSignals _) schedule =
 -- | Translates a ForSyDe IR `IRSystem` into a Procedural IR `Program`. Requires
 -- the schedule, buffer, and delay buffer lists from the SDF scheduler as an
 -- input. Also requires an associated list of signals for lookups.
-translateIRSystemToProgram :: DynFlags -> Schedule -> [(IRId, IRSignal)] -> Target -> InputType -> Runs -> IRSystem -> Program
-translateIRSystemToProgram dflags schedule lookupSignalList target input r irSystem@(IRSystem (inputList, outputList) constructors _signalList functionList) = do
+translateIRSystemToProgram :: DynFlags -> Schedule -> [(IRId, IRSignal)] -> Target -> InputType -> Runs -> Bool -> IRSystem -> Program
+translateIRSystemToProgram dflags schedule lookupSignalList target input r benchmark irSystem@(IRSystem (inputList, outputList) constructors _signalList functionList) = do
   let schedMatrix = schedPerCore schedule
       bufferList = schedBufferSizes schedule
       delayBufferList = schedDelayBuffers schedule
-      initialContext = initialTranslationContext dflags input r lookupSignalList bufferList inputList outputList delayBufferList
+      initialContext = initialTranslationContext dflags input r benchmark lookupSignalList bufferList inputList outputList delayBufferList
   if length schedMatrix <= 1
     then
       translateSingleCoreProgram schedule initialContext irSystem
