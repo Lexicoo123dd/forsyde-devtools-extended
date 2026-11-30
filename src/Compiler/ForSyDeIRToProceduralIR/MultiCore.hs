@@ -86,8 +86,8 @@ makeMultiCoreMain context schedule bufferList target numCores =
       allocStmts = map allocBufferStmt bufferList
       delayStmts = reverse $ initDelay context
 
-      -- benchStartStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_START" [])] else []
-      -- benchEndStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_END" [])] else []
+      benchStartStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_START" [])] else []
+      benchEndStmts = if benchmarkEnabled context then [SExpr (ECall "BENCH_END" [])] else []
 
       threadStmts = case target of
         PC ->
@@ -106,16 +106,15 @@ makeMultiCoreMain context schedule bufferList target numCores =
               runCore0 = SExpr (ECall "run_core_0" [EVar "NULL"])
               joinThread c = SExpr (ECall "pthread_join" [EVar ("thread_" ++ show c), EVar "NULL"])
            in map threadDecl otherCores
-                -- ++ benchStartStmts
+                ++ benchStartStmts
                 ++ map createThread otherCores
                 ++ [runCore0]
                 ++ map joinThread otherCores
-                -- ++ benchEndStmts
+                ++ benchEndStmts
         PICO2 ->
           let launchCore1 = SExpr (ECall "multicore_launch_core1" [EVar "run_core_1"])
               runCore0 = SExpr (ECall "run_core_0" [])
-           -- in benchStartStmts ++ [launchCore1, runCore0] ++ benchEndStmts
-           in [launchCore1, runCore0]
+           in benchStartStmts ++ [launchCore1, runCore0] ++ benchEndStmts
 
       freeStmts = map (\(bId, _) -> SExpr (ECall "buffer_free" [EVar (show bId)])) bufferList
       retStmt = SReturn (Just (EInt 0))

@@ -66,7 +66,8 @@ data Arguments = Arguments
 
     -- Scheduling strategy
     scheduleStrategy :: StrategyType,
-    numCores :: Int
+    numCores :: Int,
+    benchmark :: Bool
   }
 
 -- Handle file input, always need to define a file
@@ -304,6 +305,14 @@ numCoresOption =
         <> help "Number of cores to use for multi-core scheduling"
     )
 
+-- Optional flag to include BENCH_START() and BENCH_END() timing hooks in generated C.
+benchmarkOption :: Parser Bool
+benchmarkOption =
+  switch
+    ( long "benchmark"
+        <> help "Include BENCH_START() and BENCH_END() timing hooks in generated C code (disabled by default)"
+    )
+
 -- Top level argument parsing function, takes 4 flags.
 arguments :: Parser Arguments
 arguments =
@@ -317,3 +326,4 @@ arguments =
     <*> forSyDePathOption
     <*> scheduleStrategyOption
     <*> numCoresOption
+    <*> benchmarkOption

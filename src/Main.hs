@@ -54,7 +54,7 @@ import Utilities.OutputHandler (write_output, setupCOutput)
 -- since the compiler doesn't go backwards.
 
 run :: Arguments -> IO ()
-run (Arguments (InputFile input_file) output_file outputType target inputType runs pkgPath stratOpt numCores) = do
+run (Arguments (InputFile input_file) output_file outputType target inputType runs pkgPath stratOpt numCores benchmark) = do
   (core, dflags) <- compileToCoreWithForSyDePath pkgPath input_file
   let (outputIR, iomaybe) = case outputType of
         OutputCore ->
@@ -72,13 +72,13 @@ run (Arguments (InputFile input_file) output_file outputType target inputType ru
         OutputProceduralIR -> do
           let (forsydeIR, lookupSignals) = translateCoreHelper dflags core
           let sched = computeScheduleHelper forsydeIR
-          (prettyProgram $ translateIRSystemToProgram dflags sched lookupSignals target inputType runs forsydeIR, Nothing)
+          (prettyProgram $ translateIRSystemToProgram dflags sched lookupSignals target inputType runs benchmark forsydeIR, Nothing)
         OutputC -> do
           let (forsydeIR, lookupSignals) = translateCoreHelper dflags core
           let sched = computeScheduleHelper forsydeIR
           let isMultiCore = length (schedPerCore sched) > 1
           let effectiveInputType = if isMultiCore then Predefined else inputType
-          let proceduralIR = translateIRSystemToProgram dflags sched lookupSignals target effectiveInputType runs forsydeIR
+          let proceduralIR = translateIRSystemToProgram dflags sched lookupSignals target effectiveInputType runs benchmark forsydeIR
           let outputString = translateProgram proceduralIR target effectiveInputType True
           let io = case output_file of
                 StdOut -> do
