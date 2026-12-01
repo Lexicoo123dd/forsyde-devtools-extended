@@ -1,7 +1,6 @@
 module ProceduralIRSpec (spec) where
 
 import Compiler.ProceduralIR
-import Compiler.Types
 import Data.Char (isSpace)
 import Test.Hspec
 
@@ -10,59 +9,58 @@ exampleProceduralIR =
   Prog
     [ GFuncDef
         Nothing
-        (TData TInt)
+        TInt
         "main"
         []
-        ([], [])
         ( SScope
             [ SVarDecl (TIdent "token") "input",
               SVarDecl (TIdent "token") "output",
-              SVarDecl (TData TInt) "i",
-              SVarDecl (TData TInt) "j",
+              SVarDecl TInt "i",
+              SVarDecl TInt "j",
               SVarDef
                 (TPointer (TIdent "channel"))
                 "s_in"
                 ( ECall
                     "create_buffer_nonblocking"
-                    ([ELit (LInt 4)])
+                    ([EInt 4])
                 ),
               SVarDef
                 (TPointer (TIdent "channel"))
                 "s_out"
                 ( ECall
                     "create_buffer_nonblocking"
-                    ([ELit (LInt 2)])
+                    ([EInt 2])
                 ),
               SVarDef
                 (TPointer (TIdent "channel"))
                 "s_1"
                 ( ECall
                     "create_buffer_nonblocking"
-                    ([ELit (LInt 1)])
+                    ([EInt 1])
                 ),
               SVarDef
                 (TPointer (TIdent "channel"))
                 "s_1_delay"
                 ( ECall
                     "create_buffer_nonblocking"
-                    ([ELit (LInt 1)])
+                    ([EInt 1])
                 ),
               SExpr
                 ( ECall
                     "writeToken"
                     ( [ EVar "s_1",
-                        ELit (LInt 0)
+                        EInt 0
                       ]
                     )
                 ),
               SWhile
-                (ELit (LInt 1))
+                (EInt 1)
                 ( SScope
                     [ SExpr
                         ( ECall
                             "actor11SDF"
-                            [ ELit (LInt 2),
-                              ELit (LInt 1),
+                            [ EInt 2,
+                              EInt 1,
                               EVar "s_in",
                               EVar "s_1",
                               EVar "f_1"
@@ -70,20 +68,20 @@ exampleProceduralIR =
                         )
                     ]
                 ),
-              SArrayAssign "x" (ELit (LInt 0)) Nothing (ELit (LInt 3)),
-              SArrayAssign "x" (ELit (LInt 1)) (Just "foo") (ELit (LInt 2)),
+              SArrayAssign "x" (EInt 0) Nothing (EInt 3),
+              SArrayAssign "x" (EInt 1) (Just "foo") (EInt 2),
               SIf
                 (EBinOp Less (EVar "i") (EVar "n"))
                 (SReturn Nothing)
                 Nothing,
               SIf
-                (EBinOp Greater (EVar "i") (ELit (LInt 0)))
-                (SReturn (Just (ELit (LInt 1))))
-                (Just (SReturn (Just (ELit (LInt 0))))),
-              SReturn (Just (ELit (LInt 0))),
+                (EBinOp Greater (EVar "i") (EInt 0))
+                (SReturn (Just (EInt 1)))
+                (Just (SReturn (Just (EInt 0)))),
+              SReturn (Just (EInt 0)),
               SReturn Nothing,
               SFor
-                (SVarDef (TData TInt) "i" (ELit (LInt 0)))
+                (SVarDef TInt "i" (EInt 0))
                 (EBinOp Less (EVar "i") (EVar "n"))
                 (SExpr (EUnOp Increment (EVar "i")))
                 (SScope [SExpr (ECall "printf" [EString "%d\n", EVar "i"])]),
@@ -114,24 +112,24 @@ exampleProceduralIR =
                     ]
                 ),
               SVarDef
-                (TData TInt)
+                TInt
                 "value"
                 (EDereference (EVar "p")),
               SAssign
                 (EDereference (EVar "p"))
-                (ELit (LInt 10)),
+                (EInt 10),
               SArrayDecl
-                (TData TInt)
+                TInt
                 "input"
-                [ELit (LInt 2)]
+                [EInt 2]
             ]
         ),
       GFuncDef
         (Just Static)
         TVoid
         "actor11SDF"
-        [ ((TData TInt), "consum"),
-          ((TData TInt), "prod"),
+        [ (TInt, "consum"),
+          (TInt, "prod"),
           (TPointer (TIdent "channel"), "ch_in"),
           (TPointer (TIdent "channel"), "ch_out"),
           ( TFunctionPointer
@@ -142,7 +140,6 @@ exampleProceduralIR =
             "f"
           )
         ]
-        ([TInt], [TInt])
         (SScope [])
     ]
 
