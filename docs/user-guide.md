@@ -59,33 +59,8 @@ There is some additional [documentation for it](es-labkit-board.md) which can be
 
 ## Using the VSCode extension
 
-Once the extension is installed, it can be used on supported models. To try it
-out, select one from the `examples/model` directory, e.g. `SDF_example_002.hs`.
-Select "Open in Diagram" from the right-click menu inside the source file
-editor if it does not open automatically.
-
-If you see no image the first time that is expected. This is due the client
-layout being disabled by default in the KLighD extension. In the cog-wheel of
-the diagram window, first check "Debug Options" and then check "Client
-Layout" at the bottom of the settings list which should make the diagram
-visible. The setting should persist, but if you get no diagram it is a good
-thing to check.
-
-![location of the debug option](klighd-debug.png)
-![location of the client layout option](klighd-client-layout.png)
-
-Once you have a diagram, you can get to the source code related to the visual
-element being rendered by clicking on it, which will select it in the window
-with the source code editor. The language server currently does not support the
-reverse, i.e. selecting the diagram element when clicking in the source code.
-
-If at any point while using the Visualiser VSCode extension, the ForSyDe DevTools language server crashes, you can restart the extension using the `ctrl+shift+p` command and selecting "Developer: Reload Window" (start typing "reload window" in the text field if it does not appear). This might happen because certain edge cases are not caught when attempting to visualise an invalid model or incomplete Haskell code.
-
-If you have no diagram (or an outdated one) or the "Current synthesis:"
-drop-down is empty, try the above step. For further debugging you can select
-"ForSyDe DevTools LSP" in the Output window. E.g. in the case when the language
-server complains about not finding ForSyDe Shallow when importing it, recheck
-the build instructions (likely for stack).
+See the [visualiser user guide](visualiser-user-guide.md) for opening diagrams,
+using the options and navigating between a diagram and its source.
 
 ## Using the language server separately
 The output of the usage and help prompts for the ForSyDe DevTools language
