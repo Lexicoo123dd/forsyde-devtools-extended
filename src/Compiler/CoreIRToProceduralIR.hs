@@ -5,11 +5,13 @@
 
 module Compiler.CoreIRToProceduralIR where
 
-import Compiler.CoreIR (literalToInt, prettyCoreAlt)
+import Compiler.CoreIR (prettyCoreAlt)
+import Compiler.CoreType (translateCoreTypeToIR)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
+import Compiler.Types (cUnionField)
 import Data.List (elemIndex)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
 import GHC.Core
 import GHC.Plugins hiding (Type)
@@ -19,8 +21,8 @@ import Utilities (Stack, emptyStack, pop, push, stackToList)
 -- context required to complete the translation of Core IR to Procedural IR.
 data TranslationContext = TranslationContext
   { flags :: DynFlags, -- Stores `DynFlags` for safely obtaining strings
-    inputIds :: [String], -- List of input signal names
-    outputIds :: [String], -- List of output signal names
+    inputIds :: [(String, DataType)], -- List of input signal names
+    outputIds :: [(String, DataType)], -- List of output signal names
     functionInputs :: [IRId], -- List of function inputs ids
     functionVariables :: [(IRId, Expression)], -- Associated list of functionIds and expression
     scope :: Statement -- Scope of function definition
@@ -30,7 +32,7 @@ data TranslationContext = TranslationContext
 -- components that make up the contents of a function expression using Core IR.
 data FunctionContent
   = FVar Var
-  | FInt Int
+  | FLit DataLiteral
   | FCons
   | FTuple
   | FEmptyList
@@ -38,7 +40,17 @@ data FunctionContent
   | FMinus
   | FMultiply
   | FDiv
+  | FFromIntegral DataType
   | FNegate
+  | FEqual
+  | FNotEqual
+  | FLess
+  | FLessEqual
+  | FGreater
+  | FGreaterEqual
+  | FLogicalAnd
+  | FLogicalOr
+  | FLogicalNot
 
 initialTranslationContext :: DynFlags -> TranslationContext
 initialTranslationContext dflags =
@@ -57,21 +69,21 @@ translateIRFunction :: IRFunction -> DynFlags -> [IRConstructor] -> Maybe (Globa
 translateIRFunction function dflags constructors =
   let context = initialTranslationContext dflags
    in case function of
-        IRFunction functionId Nothing ->
+        IRFunction functionId Nothing typeDef ->
           case (findActorFromFunctionId functionId constructors) of
             [] -> Nothing
             actor : _ ->
-              let (parameterList, _context1) = getParameterList context actor
-                  (functionDeclarationGlobal) = getFunctionDeclaration parameterList functionId
+              let (parameterList, _context1) = getParameterList context actor typeDef
+                  (functionDeclarationGlobal) = getFunctionDeclaration parameterList functionId typeDef
                in Just (functionDeclarationGlobal, Nothing)
-        IRFunction functionId (Just functionExpr) ->
+        IRFunction functionId (Just functionExpr) typeDef ->
           case (findActorFromFunctionId functionId constructors) of
             [] -> Nothing
             actor : _ ->
-              let (parameterList, context1) = getParameterList context actor
-                  functionDeclarationGlobal = getFunctionDeclaration parameterList functionId
+              let (parameterList, context1) = getParameterList context actor typeDef
+                  functionDeclarationGlobal = getFunctionDeclaration parameterList functionId typeDef
                   context2 = translateFunctionExpr context1 0 0 functionExpr
-                  functionDefinitionGlobal = getFunctionDefinition context2 parameterList functionId
+                  functionDefinitionGlobal = getFunctionDefinition context2 parameterList functionId typeDef
                in Just (functionDeclarationGlobal, Just functionDefinitionGlobal)
 
 -- Helper function which returns the `IRActor`s associated with a provided
@@ -88,26 +100,26 @@ findActorFromFunctionId targetFunctionId constructors =
 -- Helper function which builds the parameter list for a `ProceduralIR` function
 -- based on the input and output signals of provided actor. Updates the
 -- `TranslationContext` with the input and output ids.
-getParameterList :: TranslationContext -> IRConstructor -> ([(Type, String)], TranslationContext)
-getParameterList context (IRActor _ _ _ (inputSignals, outputSignals)) =
+getParameterList :: TranslationContext -> IRConstructor -> ([DataType], [DataType]) -> ([(Type, String)], TranslationContext)
+getParameterList context (IRActor _ _ _ (inputSignals, outputSignals)) (inputTypes, outputTypes) =
   let inputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "input_" ++ show index)) (zip [1 :: Int ..] inputSignals)
       outputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "output_" ++ show index)) (zip [1 :: Int ..] outputSignals)
       parametersList = inputParameters ++ outputParameters
-      inputIdList = map snd inputParameters
-      outputIdList = map snd outputParameters
+      inputIdList = zip (map snd inputParameters) inputTypes
+      outputIdList = zip (map snd outputParameters) outputTypes
       context1 = context {inputIds = inputIdList, outputIds = outputIdList}
    in (parametersList, context1)
-getParameterList context (IRDelay _ _ _) = ([], context)
+getParameterList context (IRDelay _ _ _) _types = ([], context)
 
-getFunctionDeclaration :: [(Type, String)] -> IRId -> Global
-getFunctionDeclaration parameterList functionId =
-  let functionDeclareGlobal = GFuncDeclare (Just Static) TVoid (show functionId) parameterList
+getFunctionDeclaration :: [(Type, String)] -> IRId -> ([DataType], [DataType]) -> Global
+getFunctionDeclaration parameterList functionId typeDef =
+  let functionDeclareGlobal = GFuncDeclare (Just Static) TVoid (show functionId) parameterList typeDef
    in functionDeclareGlobal
 
-getFunctionDefinition :: TranslationContext -> [(Type, String)] -> IRId -> Global
-getFunctionDefinition context parametersList functionId =
+getFunctionDefinition :: TranslationContext -> [(Type, String)] -> IRId -> ([DataType], [DataType]) -> Global
+getFunctionDefinition context parametersList functionId typeDef =
   let stmtScope = scope context
-      functionDefinitionGlobal = GFuncDef (Just Static) TVoid (show functionId) parametersList stmtScope
+      functionDefinitionGlobal = GFuncDef (Just Static) TVoid (show functionId) parametersList typeDef stmtScope
    in functionDefinitionGlobal
 
 -- | Translates the `CoreExpr` associated with an `IRFunction` into a Procedural
@@ -134,6 +146,11 @@ translateFunctionExpr context inputId inputIndex expr = case expr of
   Lam b e ->
     let context1 = context {functionInputs = [(IRVar b)]}
      in translateFunctionExpr context1 inputId inputIndex e
+  Let (NonRec b rhs) e ->
+    let context1 = case tryTranslateCoreExprToExpr context rhs of
+          Just expr1 -> context {functionVariables = (IRVar b, expr1) : functionVariables context}
+          Nothing -> context
+     in translateFunctionExpr context1 inputId inputIndex e
   Let _ e -> translateFunctionExpr context inputId inputIndex e
   -- The Core IR `Case` data type is used in function expressions to pattern
   -- match on a functions inputs. Checks if the current binder being pattern
@@ -144,13 +161,15 @@ translateFunctionExpr context inputId inputIndex expr = case expr of
     Just newInputId ->
       -- Pattern matching on a new function input pass new input id and reset
       -- index to zero
-      let context1 = translateAltList context alts newInputId 0
+      let context1 = translateAltList context alts (Just (Var i)) newInputId 0
        in context1
     Nothing ->
       -- Still pattern maching on previous function input continue passing
       -- current input id and increment input index
-      let context1 = translateAltList context alts inputId (inputIndex + 1)
+      let context1 = translateAltList context alts (Just (Var i)) inputId (inputIndex + 1)
        in context1
+  Case scrExpr _ _ty alts ->
+    translateAltList context alts (Just scrExpr) inputId inputIndex
   -- Reached the main content of the function
   _ ->
     let functionContentList = translateOutputExprToFunctionContentList context expr []
@@ -158,60 +177,215 @@ translateFunctionExpr context inputId inputIndex expr = case expr of
         context1 = context {scope = scopeStmt}
      in context1
 
+-- | Attempts to translate a single non-list CoreExpr (such as a case scrutinee)
+-- into a Procedural IR Expression.
+tryTranslateCoreExprToExpr :: TranslationContext -> CoreExpr -> Maybe Expression
+tryTranslateCoreExprToExpr context expr =
+  let contentList = translateOutputExprToFunctionContentList context expr []
+      isScalarContent = not (null contentList) && all (not . isCollectionOp) contentList
+      isCollectionOp = \case
+        FEmptyList -> True
+        FCons -> True
+        FTuple -> True
+        _ -> False
+   in if not isScalarContent
+        then Nothing
+        else
+          let initialStack = push [] emptyStack
+              finalStack = foldl' (functionContentToStack context) initialStack contentList
+           in case pop finalStack of
+                Just ([resultExpr], rest) | null (stackToList rest) -> Just resultExpr
+                _ -> Nothing
+
+translateCoreExprToExpr :: TranslationContext -> CoreExpr -> Expression
+translateCoreExprToExpr context expr =
+  case tryTranslateCoreExprToExpr context expr of
+    Just resultExpr -> resultExpr
+    Nothing -> error ("translateCoreExprToExpr - unsupported scrutinee: " ++ showPpr (flags context) expr)
+
 -- | Helper function which identifies a binder as a function input and updates
 -- the translation context with its associated Procedural IR expression
-translateAltList :: TranslationContext -> [Alt CoreBndr] -> Int -> Int -> TranslationContext
-translateAltList context alts inputId inputIndex = case alts of
+translateAltList :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> TranslationContext
+translateAltList context alts cond inputId inputIndex = case alts of
   [] -> context
+  -- For all alternatives in alts, check if alt is a branching alternative...
+  _
+    | any isBranchAlt alts ->
+        translateBranch context alts cond inputId inputIndex
+  -- ...otherwise fall through and deconstruct alt list
   (Alt (DataAlt dc) ids e) : altsTail -> case showPpr (flags context) dc of
     -- An empty list pattern match indicates the end of function input
     "[]" ->
       let context1 = translateFunctionExpr context inputId inputIndex e
-       in translateAltList context1 altsTail inputId inputIndex
+       in translateAltList context1 altsTail cond inputId inputIndex
     -- A cons pattern match indicates a new function input, the following
     -- builds the associated variable expression for the input and updates the
     -- translation context
     ":" ->
       let variableId = IRVar (ids !! 0)
-          variableExpression = (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (EInt inputIndex))
+          inputType = snd (inputIds context !! inputId)
+          typeTranslation = cUnionField inputType
+          variableExpression = EMemberAccess (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex))) (typeTranslation)
           context1 = context {functionVariables = (variableId, variableExpression) : functionVariables context}
           context2 = translateFunctionExpr context1 inputId inputIndex e
-       in translateAltList context2 altsTail inputId inputIndex
+       in translateAltList context2 altsTail cond inputId inputIndex
+    -- Special case for integer
+    -- Aliases the unboxed binder to the same expression as Int conditional
+    "I#" ->
+      let context1 = case (ids, cond) of
+            (unboxedVar : _, Just scrExpr) ->
+              case tryTranslateCoreExprToExpr context scrExpr of
+                Just expr -> context {functionVariables = (IRVar unboxedVar, expr) : functionVariables context}
+                Nothing -> context
+            _ -> context
+          context2 = translateFunctionExpr context1 inputId inputIndex e
+       in translateAltList context2 altsTail cond inputId inputIndex
     _ -> error ("translateAltList - unsupported data alt: " ++ showPpr (flags context) dc)
   -- Skip DEFAULT pattern match, ignoring base case since not translating errors
-  (Alt DEFAULT _ _) : altsTail -> translateAltList context altsTail inputId inputIndex
+  (Alt DEFAULT _ _) : altsTail -> translateAltList context altsTail cond inputId inputIndex
   alt : _ -> error ("translateAltList - unsupported alt: " ++ prettyCoreAlt (flags context) alt)
+  where
+    -- Helper to check for alt representing branch
+    isBranchAlt (Alt (LitAlt _) _ _) = True
+    isBranchAlt (Alt (DataAlt dc) _ _) = showPpr (flags context) dc `elem` ["True", "False"]
+    isBranchAlt _ = False
+
+-- | Translates branching on an unboxed literal into an SIf statement
+translateBranch :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> Int -> Int -> TranslationContext
+translateBranch context alts cond inputId inputIndex =
+  let targetExpr = case cond of
+        Just scrExpr -> translateCoreExprToExpr context scrExpr
+        Nothing -> error "translateBranch - missing scrutinee expression for condition"
+
+      ensureScope :: Statement -> Statement
+      ensureScope s@(SScope _) = s
+      ensureScope s = SScope [s]
+
+      -- Check if Boolean branches
+      maybeTrueExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "True"]
+      maybeFalseExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "False"]
+      
+      -- Check if DEFAULT branch exists
+      maybeDefaultExpr = case [e | Alt DEFAULT _ e <- alts] of
+        (e : _) -> Just e
+        [] -> Nothing
+
+      -- Construct Boolean branches if provided
+      maybeBooleanBranches =
+        case (maybeTrueExpr, maybeFalseExpr, maybeDefaultExpr) of
+          (Just trueExpr, Just falseExpr, _) -> Just (targetExpr, trueExpr, falseExpr)
+          (Just trueExpr, Nothing, Just defaultExpr) -> Just (targetExpr, trueExpr, defaultExpr)
+          (Nothing, Just falseExpr, Just defaultExpr) -> let negatedCond = EUnOp LogicalNot (EParen targetExpr) in
+            Just (negatedCond, falseExpr, defaultExpr)
+          _ -> Nothing
+
+      -- Construct SIf with the else branch
+      topIfStmt = case maybeBooleanBranches of
+        Just (targetExpr, thenExpr, elseExpr) ->
+          let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+              contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
+              thenScope = ensureScope (scope contextThen)
+              elseScope = Just (ensureScope (scope contextElse))
+           in SIf targetExpr thenScope elseScope
+        _ ->
+          -- Extract comparison condition and body from an alternative
+          let extractBranch = \case
+                -- Numeric/primitive literal branches (Int, Float, etc.)
+                Alt (LitAlt lit) _ thenExpr ->
+                  let valExpr = case coreLiteralToIR lit of
+                        Just dl -> ELit dl
+                        Nothing -> case lit of
+                          LitNumber _ n -> ELit (LInt (fromIntegral n))
+                          _ -> error $ "translateBranch - unsupported literal: " ++ showPpr (flags context) lit
+                   in Just (EBinOp Equal targetExpr valExpr, thenExpr)
+                _ -> Nothing
+
+              -- Translate DEFAULT branch (if present) to serve as the innermost else scope
+              baseElseScope = case maybeDefaultExpr of
+                Just defExpr ->
+                  let contextDef = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
+                   in Just (ensureScope (scope contextDef))
+                Nothing -> Nothing
+
+              branchList = mapMaybe extractBranch alts
+
+              -- Build an SIf node for each literal branch, nesting the remaining branches in the else scope
+              buildIf (condExpr, thenExpr) currentElse =
+                let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+                    thenScope = ensureScope (scope contextThen)
+                    elseScope = currentElse
+                 in Just (SIf condExpr thenScope elseScope)
+           in case foldr buildIf baseElseScope branchList of
+                Just ifStmt -> ifStmt
+                Nothing -> error "translatebranch - no valid branches found to translate"
+
+      -- Attach/append if statement to existing statements
+      existingStmts = case scope context of
+        SScope stmts -> stmts
+        other -> [other]
+   in context {scope = SScope (existingStmts ++ [topIfStmt])}
 
 -- | Translates the main `CoreExpr` of an `IRFunction` into a list of
 -- `FunctionContent`. The returned `FunctionContent` list is in reverse polish
 -- notation.
 translateOutputExprToFunctionContentList :: TranslationContext -> CoreExpr -> [FunctionContent] -> [FunctionContent]
-translateOutputExprToFunctionContentList context expr acc = case expr of
-  App e a ->
-    let acc1 = translateOutputExprToFunctionContentList context e acc
-     in translateOutputExprToFunctionContentList context a acc1
-  (Var varId) -> case (showPpr (flags context)) varId of
-    ":" -> FCons : acc
-    "(,)" -> FTuple : acc
-    "(,,)" -> FTuple : acc
-    "(,,,)" -> FTuple : acc
-    "[]" -> FEmptyList : acc
-    "+" -> FPlus : acc
-    "-" -> FMinus : acc
-    "*" -> FMultiply : acc
-    "div" -> FDiv : acc
-    "negate" -> FNegate : acc
-    -- Only adds current variable id if its associated to a current variable expression
-    _ -> case lookup (IRVar varId) (functionVariables context) of
-      Just _ -> FVar varId : acc
+translateOutputExprToFunctionContentList context expr acc =
+  case expr of
+    App e a ->
+      case collectArgs expr of
+        (Var varId, args)
+          | showPpr (flags context) varId == "fromIntegral",
+            length args == 2 ->
+              case args of
+                [Type _sourceType, Type targetType] ->
+                  case translateCoreTypeToIR targetType of
+                    Just targetIRType -> FFromIntegral targetIRType : acc
+                    Nothing -> acc
+                _ -> acc
+        _ ->
+          let acc1 = translateOutputExprToFunctionContentList context e acc
+           in translateOutputExprToFunctionContentList context a acc1
+    (Var varId) -> case (showPpr (flags context)) varId of
+      ":" -> FCons : acc
+      "(,)" -> FTuple : acc
+      "(,,)" -> FTuple : acc
+      "(,,,)" -> FTuple : acc
+      "[]" -> FEmptyList : acc
+      "True" -> FLit (LBool True) : acc
+      "False" -> FLit (LBool False) : acc
+      "+" -> FPlus : acc
+      "+#" -> FPlus : acc
+      "-" -> FMinus : acc
+      "-#" -> FMinus : acc
+      "*" -> FMultiply : acc
+      "*#" -> FMultiply : acc
+      "div" -> FDiv : acc
+      "/" -> FDiv : acc
+      "==" -> FEqual : acc
+      "/=" -> FNotEqual : acc
+      "<" -> FLess : acc
+      "<=" -> FLessEqual : acc
+      ">" -> FGreater : acc
+      ">=" -> FGreaterEqual : acc
+      "quotInt#" -> FDiv : acc
+      "negate" -> FNegate : acc
+      "&&" -> FLogicalAnd : acc
+      "||" -> FLogicalOr : acc
+      "not" -> FLogicalNot : acc
+      "!" -> FLogicalNot : acc
+      "negateInt#" -> FNegate : acc
+      _ -> case lookup (IRVar varId) (functionVariables context) of
+        Just _ -> FVar varId : acc
+        Nothing -> acc
+    Lit i -> case coreLiteralToIR i of
+      Just irLit -> FLit irLit : acc
       Nothing -> acc
-  Lit i -> FInt (literalToInt i) : acc
-  _ -> acc
+    _ -> acc
 
 -- | Translates a `FunctionContent` list into a Procedural IR scope.
 translateFunctionContent :: TranslationContext -> [FunctionContent] -> Statement
 translateFunctionContent context contentList =
-  let finalExprsStack = foldl' functionContentToStack emptyStack contentList
+  let finalExprsStack = foldl' (functionContentToStack context) emptyStack contentList
       stmtList = foldl' stackToScope [] (zip (outputIds context) (stackToList finalExprsStack))
    in SScope stmtList
   where
@@ -219,64 +393,96 @@ translateFunctionContent context contentList =
     -- list of expressions into a list of statements. Each statement in the list
     -- represents an array assign of the output at an incrementing index equal
     -- to an expression.
-    stackToScope :: [Statement] -> (String, [Expression]) -> [Statement]
-    stackToScope acc (outputSignal, exprList) =
-      let outputStmts = map (\(idx, expr) -> SArrayAssign outputSignal (EInt idx) Nothing expr) (zip [0 ..] exprList)
+    stackToScope :: [Statement] -> ((String, DataType), [Expression]) -> [Statement]
+    stackToScope acc ((outputSignalId, outputSignalType), exprList) =
+      let typeTranslation = cUnionField outputSignalType
+          outputStmts = map (\(idx, expr) -> SArrayAssign outputSignalId (ELit (LInt idx)) (Just typeTranslation) expr) (zip [0 ..] exprList)
        in (acc ++ outputStmts)
-    -- Helper function to handle the case when the `FunctionContent` represents
-    -- a `BinaryOperator`
-    binOpContentToStack :: BinaryOperator -> Stack [Expression] -> Stack [Expression]
-    binOpContentToStack binOp exprsStack =
-      let (exprList, exprsStack1) = case (pop exprsStack) of
-            Nothing -> error "translateFunctionContent - empty expression stack when popping"
-            Just (elist, stack1) -> (elist, stack1)
-          (expr1, expr2, exprTail) = case exprList of
-            (e1 : e2 : eTail) -> (EParen e1, EParen e2, eTail)
-            _ -> error ("translateFunctionContent - insufficient operands for " ++ show binOp)
-          newExpr = EBinOp binOp expr1 expr2
-          newExprList = newExpr : exprTail
-          exprsStack2 = push newExprList exprsStack1
-       in exprsStack2
-    -- Help function which uses a stack to convert a `FunctionContent` the
-    -- Procedural IR `Expression` it represents
-    functionContentToStack :: (Stack [Expression]) -> FunctionContent -> (Stack [Expression])
-    functionContentToStack exprsStack content = case content of
-      FEmptyList ->
-        let newExprList = []
-            exprsStack1 = push newExprList exprsStack
-         in exprsStack1
-      (FInt i) ->
-        let (exprList, exprsStack1) = case (pop exprsStack) of
-              Nothing -> error "translateFunctionContent - empty expression stack when popping"
-              Just (elist, stack1) -> (elist, stack1)
-            expr = EInt i
-            newExprList = expr : exprList
-            exprsStack2 = push newExprList exprsStack1
-         in exprsStack2
-      (FVar varId) ->
-        let (exprList, exprsStack1) = case (pop exprsStack) of
-              Nothing -> error "translateFunctionContent - empty expression stack when popping"
-              Just (elist, stack1) -> (elist, stack1)
-            variableExpr = case lookup (IRVar varId) (functionVariables context) of
-              Just expr -> expr
-              Nothing -> error ("translateFunctionContent - variable not found: " ++ showPpr (flags context) varId)
-            newExprList = variableExpr : exprList
-            exprsStack2 = push newExprList exprsStack1
-         in exprsStack2
-      FPlus -> binOpContentToStack Plus exprsStack
-      FMinus -> binOpContentToStack Minus exprsStack
-      FMultiply -> binOpContentToStack Multiply exprsStack
-      FDiv -> binOpContentToStack Divide exprsStack
-      FNegate ->
-        let (exprList, exprsStack1) = case (pop exprsStack) of
-              Nothing -> error "translateFunctionContent - empty expression stack when popping"
-              Just (elist, stack1) -> (elist, stack1)
-            (expr1, exprTail) = case exprList of
-              (e1 : eTail) -> (EParen e1, eTail)
-              _ -> error "translateFunctionContent - insufficient operands for Negate"
-            newExpr = EUnOp Negate expr1
-            newExprList = newExpr : exprTail
-            exprsStack2 = push newExprList exprsStack1
-         in exprsStack2
-      FCons -> exprsStack
-      FTuple -> exprsStack
+
+-- Helper function to handle the case when the `FunctionContent` represents
+-- a `BinaryOperator`
+binOpContentToStack :: BinaryOperator -> Stack [Expression] -> Stack [Expression]
+binOpContentToStack binOp exprsStack =
+  let (exprList, exprsStack1) = case (pop exprsStack) of
+        Nothing -> error "translateFunctionContent - empty expression stack when popping"
+        Just (elist, stack1) -> (elist, stack1)
+      (expr1, expr2, exprTail) = case exprList of
+        (e1 : e2 : eTail) -> (EParen e1, EParen e2, eTail)
+        _ -> error ("translateFunctionContent - insufficient operands for " ++ show binOp)
+      newExpr = EBinOp binOp expr1 expr2
+      newExprList = newExpr : exprTail
+      exprsStack2 = push newExprList exprsStack1
+   in exprsStack2
+
+-- Helper function which uses a stack to convert a `FunctionContent` into the
+-- Procedural IR `Expression` it represents
+functionContentToStack :: TranslationContext -> Stack [Expression] -> FunctionContent -> Stack [Expression]
+functionContentToStack context exprsStack content = case content of
+  FEmptyList ->
+    let newExprList = []
+        exprsStack1 = push newExprList exprsStack
+     in exprsStack1
+  (FLit lit) ->
+    let (exprList, exprsStack1) = case (pop exprsStack) of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        expr = ELit lit
+        newExprList = expr : exprList
+        exprsStack2 = push newExprList exprsStack1
+     in exprsStack2
+  (FVar varId) ->
+    let (exprList, exprsStack1) = case (pop exprsStack) of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        variableExpr = case lookup (IRVar varId) (functionVariables context) of
+          Just expr -> expr
+          Nothing -> error ("translateFunctionContent - variable not found: " ++ showPpr (flags context) varId)
+        newExprList = variableExpr : exprList
+        exprsStack2 = push newExprList exprsStack1
+     in exprsStack2
+  FPlus -> binOpContentToStack Plus exprsStack
+  FMinus -> binOpContentToStack Minus exprsStack
+  FMultiply -> binOpContentToStack Multiply exprsStack
+  FDiv -> binOpContentToStack Divide exprsStack
+  FEqual -> binOpContentToStack Equal exprsStack
+  FNotEqual -> binOpContentToStack NotEqual exprsStack
+  FLess -> binOpContentToStack Less exprsStack
+  FLessEqual -> binOpContentToStack LessEqual exprsStack
+  FGreater -> binOpContentToStack Greater exprsStack
+  FGreaterEqual -> binOpContentToStack GreaterEqual exprsStack
+  FNegate ->
+    let (exprList, exprsStack1) = case (pop exprsStack) of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        (expr1, exprTail) = case exprList of
+          (e1 : eTail) -> (EParen e1, eTail)
+          _ -> error "translateFunctionContent - insufficient operands for Negate"
+        newExpr = EUnOp Negate expr1
+        newExprList = newExpr : exprTail
+        exprsStack2 = push newExprList exprsStack1
+     in exprsStack2
+  (FFromIntegral typeDef) ->
+    let (exprList, exprsStack1) = case pop exprsStack of
+          Nothing -> error "translateFunctionContent - empty expression stack when converting fromIntegral"
+          Just (elist, stack1) -> (elist, stack1)
+        (expr1, exprTail) = case exprList of
+          (e1 : eTail) -> (EParen e1, eTail)
+          _ -> error "translateFunctionContent - insufficient operands for fromIntegral"
+        newExpr = ECast typeDef expr1
+        newExprList = newExpr : exprTail
+     in push newExprList exprsStack1
+  FCons -> exprsStack
+  FTuple -> exprsStack
+  FLogicalAnd -> binOpContentToStack LogicalAnd exprsStack
+  FLogicalOr -> binOpContentToStack LogicalOr exprsStack
+  FLogicalNot ->
+    let (exprList, exprsStack1) = case (pop exprsStack) of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        (expr1, exprTail) = case exprList of
+          (e1 : eTail) -> (EParen e1, eTail)
+          _ -> error "translateFunctionContent - insufficient operands for LogicalNot"
+        newExpr = EUnOp LogicalNot expr1
+        newExprList = newExpr : exprTail
+        exprsStack2 = push newExprList exprsStack1
+     in exprsStack2

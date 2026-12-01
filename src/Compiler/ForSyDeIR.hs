@@ -16,10 +16,14 @@ module Compiler.ForSyDeIR
     IRId (..),
     IRSpan,
     irIdToSpan,
+    DataLiteral (..),
+    DataType (..),
+    coreLiteralToIR,
   )
 where
 
 import Compiler.CoreIR (prettyCoreExpr)
+import Compiler.Types
 import Data.Aeson
 import Data.Aeson.Encode.Pretty
 import Data.Function
@@ -32,7 +36,7 @@ import GHC (DynFlags)
 import GHC.Builtin.Uniques (knownUniqueName)
 import GHC.Core
 import qualified GHC.Data.FastString as FS
-import GHC.Plugins (Var (varName), nameSrcSpan, varName, varUnique, nameStableString, occName, occNameString)
+import GHC.Plugins (LitNumType (LitNumInt), Literal (LitFloat, LitNumber), Var (varName), nameSrcSpan, nameStableString, occName, occNameString, varName, varUnique)
 import GHC.Types.SrcLoc
 import Text.Printf (printf)
 
@@ -42,6 +46,16 @@ data IRId
   = IRVar Var
   | IRString String
   | Empty
+
+coreLiteralToIR :: Literal -> Maybe DataLiteral
+coreLiteralToIR lit =
+  case lit of
+    LitNumber LitNumInt n ->
+      Just (LInt (fromIntegral n))
+    LitFloat f ->
+      Just (LFloat (fromRational f))
+    _ ->
+      Nothing
 
 instance Show IRId where
   show :: IRId -> String
@@ -125,14 +139,14 @@ data ActorType
 -- IRDelay(delayId, tokens, (inputSignal, outputSignal))
 -- IRActor(actorId, actorType, functionId (inputSignals, outputSignals))
 data IRConstructor
-  = IRDelay IRId [Int] (IRId, IRId)
+  = IRDelay IRId [DataLiteral] (IRId, IRId)
   | IRActor IRId ActorType IRId ([IRId], [IRId])
 
 -- IRSignal(signalId (sourceId, sourceRate) (targetId, targetRate))
-data IRSignal = IRSignal IRId (IRId, Int) (IRId, Int)
+data IRSignal = IRSignal IRId DataType (IRId, Int) (IRId, Int) deriving (Show)
 
 -- IRFunction(functionId, maybe function)
-data IRFunction = IRFunction IRId (Maybe CoreExpr)
+data IRFunction = IRFunction IRId (Maybe CoreExpr) ([DataType], [DataType])
 
 -- IRSystem((globalInputs, globalOutputs), constructors, signals, functions)
 data IRSystem = IRSystem ([IRId], [IRId]) [IRConstructor] [IRSignal] [IRFunction]
@@ -143,10 +157,11 @@ indent :: Int -> String -> String
 indent numberSpaces = unlines . map (replicate numberSpaces ' ' ++) . lines
 
 prettyIRSignal :: IRSignal -> String
-prettyIRSignal (IRSignal signalId (inputId, inputRate) (outputId, outputRate)) =
+prettyIRSignal (IRSignal signalId signalType (inputId, inputRate) (outputId, outputRate)) =
   printf
-    "IRSignal(\"%s\", (\"%s\", %d), (\"%s\", %d), %s)"
+    "IRSignal(\"%s\", %s (\"%s\", %d), (\"%s\", %d), %s)"
     (show signalId)
+    (show signalType)
     (show inputId)
     inputRate
     (show outputId)
@@ -173,11 +188,12 @@ prettyIRConstructor (IRActor actorId actorType functionId (inputs, outputs)) =
     (maybe "" prettyIRSpan $ irIdToSpan actorId)
 
 prettyIRFunction :: DynFlags -> IRFunction -> String
-prettyIRFunction dflags (IRFunction functionId function) =
+prettyIRFunction dflags (IRFunction functionId function functionType) =
   printf
-    "IRFunction(\"%s\", %s, %s)"
+    "IRFunction(\"%s\", %s, %s, %s)"
     (show functionId)
     (maybe "" (prettyFunction dflags) function)
+    (show functionType)
     (maybe "" prettyIRSpan $ irIdToSpan functionId)
 
 prettyFunction :: DynFlags -> CoreExpr -> String
@@ -222,9 +238,10 @@ instance ToJSON IRConstructor where
       ]
 
 instance ToJSON IRSignal where
-  toJSON (IRSignal name (source, sourceRate) (target, targetRate)) =
+  toJSON (IRSignal name signalType (source, sourceRate) (target, targetRate)) =
     object
       [ "name" .= Text.pack (show name),
+        "type" .= Text.pack (show signalType),
         "source"
           .= object
             [ "name" .= Text.pack (show source),
@@ -238,10 +255,11 @@ instance ToJSON IRSignal where
       ]
 
 instance ToJSON IRFunction where
-  toJSON (IRFunction name _) =
+  toJSON (IRFunction name _ (inputTypes, outputType)) =
     object
-      [ "name" .= Text.pack (show name)
-      -- "coreexpr" .= ...
+      [ "name" .= Text.pack (show name),
+        "inputTypes" .= Text.pack (show inputTypes),
+        "outputType" .= Text.pack (show outputType)
       ]
 
 instance ToJSON IRSystem where
