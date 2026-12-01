@@ -1,5 +1,9 @@
 # Visualisation Documentation
 
+This document describes the visualiser's implementation and how to extend it.
+For instructions on using the diagram and its options, see the
+[visualiser user guide](visualiser-user-guide.md).
+
 ## Overview
 
 The ForSyDe visualisation tool uses KIELER diagram technology to graphically visualise ForSyDe models written in Haskell. The specific approach taken is to implement a language server which uses the KIELER diagram server API to communicate with either the KIELER CLI or the KIELER VS Code extension.
@@ -30,18 +34,6 @@ exports `graphElementIdsForNames` to map source names to diagram IDs. Tests
 cover graph synthesis, selection IDs, and the diagram options.
 
 ### Diagram options
-
-The KLighD Options panel provides three checkboxes, all enabled by default:
-
-| Option | Effect when enabled |
-| --- | --- |
-| Show firing order | Shows the schedule's actor firing order when scheduling succeeds. |
-| Diagram to source | Selecting a diagram element selects its associated source location. |
-| Source to diagram | Selecting names in source highlights matching actors or signals in the diagram. |
-
-The schedulability result is not an option: a completed analysis displays
-`Schedulable` or `Unschedulable` regardless of whether the firing order is
-shown. Hiding the order also leaves the buffer-size analysis available.
 
 The current controls are KLighD **synthesis options** (checkboxes), rather
 than one-shot action buttons. `updateOptions` currently sends an empty
