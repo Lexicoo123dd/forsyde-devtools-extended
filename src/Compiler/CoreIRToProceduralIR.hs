@@ -66,21 +66,21 @@ translateIRFunction :: IRFunction -> DynFlags -> [IRConstructor] -> Maybe (Globa
 translateIRFunction function dflags constructors =
   let context = initialTranslationContext dflags
    in case function of
-        IRFunction functionId Nothing typeDef ->
+        IRFunction functionId Nothing ->
           case (findActorFromFunctionId functionId constructors) of
             [] -> Nothing
             actor : _ ->
               let (parameterList, _context1) = getParameterList context actor
-                  (functionDeclarationGlobal) = getFunctionDeclaration parameterList functionId typeDef
+                  (functionDeclarationGlobal) = getFunctionDeclaration parameterList functionId
                in Just (functionDeclarationGlobal, Nothing)
-        IRFunction functionId (Just functionExpr) typeDef ->
+        IRFunction functionId (Just functionExpr) ->
           case (findActorFromFunctionId functionId constructors) of
             [] -> Nothing
             actor : _ ->
               let (parameterList, context1) = getParameterList context actor
-                  functionDeclarationGlobal = getFunctionDeclaration parameterList functionId typeDef
+                  functionDeclarationGlobal = getFunctionDeclaration parameterList functionId
                   context2 = translateFunctionExpr context1 0 0 functionExpr
-                  functionDefinitionGlobal = getFunctionDefinition context2 parameterList functionId typeDef
+                  functionDefinitionGlobal = getFunctionDefinition context2 parameterList functionId
                in Just (functionDeclarationGlobal, Just functionDefinitionGlobal)
 
 -- Helper function which returns the `IRActor`s associated with a provided
@@ -108,15 +108,15 @@ getParameterList context (IRActor _ _ _ (inputSignals, outputSignals)) =
    in (parametersList, context1)
 getParameterList context (IRDelay _ _ _) = ([], context)
 
-getFunctionDeclaration :: [(Type, String)] -> IRId -> ([IRType], [IRType]) -> Global
-getFunctionDeclaration parameterList functionId typeDef =
-  let functionDeclareGlobal = GFuncDeclare (Just Static) TVoid (show functionId) parameterList typeDef
+getFunctionDeclaration :: [(Type, String)] -> IRId -> Global
+getFunctionDeclaration parameterList functionId =
+  let functionDeclareGlobal = GFuncDeclare (Just Static) TVoid (show functionId) parameterList
    in functionDeclareGlobal
 
-getFunctionDefinition :: TranslationContext -> [(Type, String)] -> IRId -> ([IRType], [IRType]) -> Global
-getFunctionDefinition context parametersList functionId typeDef =
+getFunctionDefinition :: TranslationContext -> [(Type, String)] -> IRId -> Global
+getFunctionDefinition context parametersList functionId =
   let stmtScope = scope context
-      functionDefinitionGlobal = GFuncDef (Just Static) TVoid (show functionId) parametersList typeDef stmtScope
+      functionDefinitionGlobal = GFuncDef (Just Static) TVoid (show functionId) parametersList stmtScope
    in functionDefinitionGlobal
 
 -- | Translates the `CoreExpr` associated with an `IRFunction` into a Procedural

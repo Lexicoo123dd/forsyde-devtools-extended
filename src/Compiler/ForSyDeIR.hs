@@ -18,7 +18,6 @@ module Compiler.ForSyDeIR
     irIdToSpan,
     IRLiteral (..),
     coreLiteralToIR,
-    IRType (..),
   )
 where
 
@@ -35,7 +34,7 @@ import GHC (DynFlags)
 import GHC.Builtin.Uniques (knownUniqueName)
 import GHC.Core
 import qualified GHC.Data.FastString as FS
-import GHC.Plugins (LitNumType (LitNumInt), Literal (LitFloat, LitNumber), Var (varName), nameSrcSpan, nameStableString, occName, occNameString, varName, varUnique)
+import GHC.Plugins (LitNumType (LitNumInt), Literal (LitFloat, LitNumber), Var (varName), nameSrcSpan, varName, varUnique, nameStableString, occName, occNameString)
 import GHC.Types.SrcLoc
 import Text.Printf (printf)
 
@@ -50,12 +49,6 @@ data IRLiteral
   = IRInt Int
   | IRFloat Float
   | IRBool Bool
-  deriving (Show, Eq)
-
-data IRType
-  = IRIntType
-  | IRFloatType
-  | IRBoolType
   deriving (Show, Eq)
 
 coreLiteralToIR :: Literal -> Maybe IRLiteral
@@ -157,7 +150,7 @@ data IRConstructor
 data IRSignal = IRSignal IRId (IRId, Int) (IRId, Int)
 
 -- IRFunction(functionId, maybe function)
-data IRFunction = IRFunction IRId (Maybe CoreExpr) ([IRType], [IRType])
+data IRFunction = IRFunction IRId (Maybe CoreExpr)
 
 -- IRSystem((globalInputs, globalOutputs), constructors, signals, functions)
 data IRSystem = IRSystem ([IRId], [IRId]) [IRConstructor] [IRSignal] [IRFunction]
@@ -198,12 +191,11 @@ prettyIRConstructor (IRActor actorId actorType functionId (inputs, outputs)) =
     (maybe "" prettyIRSpan $ irIdToSpan actorId)
 
 prettyIRFunction :: DynFlags -> IRFunction -> String
-prettyIRFunction dflags (IRFunction functionId function functionType) =
+prettyIRFunction dflags (IRFunction functionId function) =
   printf
-    "IRFunction(\"%s\", %s, %s, %s)"
+    "IRFunction(\"%s\", %s, %s)"
     (show functionId)
     (maybe "" (prettyFunction dflags) function)
-    (show functionType)
     (maybe "" prettyIRSpan $ irIdToSpan functionId)
 
 prettyFunction :: DynFlags -> CoreExpr -> String
@@ -272,11 +264,10 @@ instance ToJSON IRSignal where
       ]
 
 instance ToJSON IRFunction where
-  toJSON (IRFunction name _ (inputTypes, outputType)) =
+  toJSON (IRFunction name _) =
     object
-      [ "name" .= Text.pack (show name),
-        "inputTypes" .= Text.pack (show inputTypes),
-        "outputType" .= Text.pack (show outputType)
+      [ "name" .= Text.pack (show name)
+      -- "coreexpr" .= ...
       ]
 
 instance ToJSON IRSystem where
