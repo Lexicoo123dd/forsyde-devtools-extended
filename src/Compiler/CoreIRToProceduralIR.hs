@@ -48,9 +48,6 @@ data FunctionContent
   | FLessEqual
   | FGreater
   | FGreaterEqual
-  | FLogicalAnd
-  | FLogicalOr
-  | FLogicalNot
 
 initialTranslationContext :: DynFlags -> TranslationContext
 initialTranslationContext dflags =
@@ -369,10 +366,6 @@ translateOutputExprToFunctionContentList context expr acc =
       ">=" -> FGreaterEqual : acc
       "quotInt#" -> FDiv : acc
       "negate" -> FNegate : acc
-      "&&" -> FLogicalAnd : acc
-      "||" -> FLogicalOr : acc
-      "not" -> FLogicalNot : acc
-      "!" -> FLogicalNot : acc
       "negateInt#" -> FNegate : acc
       _ -> case lookup (IRVar varId) (functionVariables context) of
         Just _ -> FVar varId : acc
@@ -473,16 +466,3 @@ functionContentToStack context exprsStack content = case content of
      in push newExprList exprsStack1
   FCons -> exprsStack
   FTuple -> exprsStack
-  FLogicalAnd -> binOpContentToStack LogicalAnd exprsStack
-  FLogicalOr -> binOpContentToStack LogicalOr exprsStack
-  FLogicalNot ->
-    let (exprList, exprsStack1) = case (pop exprsStack) of
-          Nothing -> error "translateFunctionContent - empty expression stack when popping"
-          Just (elist, stack1) -> (elist, stack1)
-        (expr1, exprTail) = case exprList of
-          (e1 : eTail) -> (EParen e1, eTail)
-          _ -> error "translateFunctionContent - insufficient operands for LogicalNot"
-        newExpr = EUnOp LogicalNot expr1
-        newExprList = newExpr : exprTail
-        exprsStack2 = push newExprList exprsStack1
-     in exprsStack2
