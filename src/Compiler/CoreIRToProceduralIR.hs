@@ -258,29 +258,14 @@ translateBranch context alts cond inputId inputIndex =
       ensureScope s@(SScope _) = s
       ensureScope s = SScope [s]
 
-      -- Check if Boolean branches
       maybeTrueExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "True"]
       maybeFalseExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "False"]
-      
-      -- Check if DEFAULT branch exists
-      maybeDefaultExpr = case [e | Alt DEFAULT _ e <- alts] of
-        (e : _) -> Just e
-        [] -> Nothing
-
-      -- Construct Boolean branches if provided
-      maybeBooleanBranches =
-        case (maybeTrueExpr, maybeFalseExpr, maybeDefaultExpr) of
-          (Just trueExpr, Just falseExpr, _) -> Just (targetExpr, trueExpr, falseExpr)
-          (Just trueExpr, Nothing, Just defaultExpr) -> Just (targetExpr, trueExpr, defaultExpr)
-          (Nothing, Just falseExpr, Just defaultExpr) -> let negatedCond = EUnOp LogicalNot (EParen targetExpr) in
-            Just (negatedCond, falseExpr, defaultExpr)
-          _ -> Nothing
 
       -- Construct SIf with the else branch
-      topIfStmt = case maybeBooleanBranches of
-        Just (targetExpr, thenExpr, elseExpr) ->
-          let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
-              contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
+      topIfStmt = case (maybeTrueExpr, maybeFalseExpr) of
+        (Just trueExpr, Just falseExpr) ->
+          let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex trueExpr
+              contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex falseExpr
               thenScope = ensureScope (scope contextThen)
               elseScope = Just (ensureScope (scope contextElse))
            in SIf targetExpr thenScope elseScope
@@ -296,6 +281,11 @@ translateBranch context alts cond inputId inputIndex =
                           _ -> error $ "translateBranch - unsupported literal: " ++ showPpr (flags context) lit
                    in Just (EBinOp Equal targetExpr valExpr, thenExpr)
                 _ -> Nothing
+
+              -- Check if DEFAULT branch exists
+              maybeDefaultExpr = case [e | Alt DEFAULT _ e <- alts] of
+                (e : _) -> Just e
+                [] -> Nothing
 
               -- Translate DEFAULT branch (if present) to serve as the innermost else scope
               baseElseScope = case maybeDefaultExpr of
