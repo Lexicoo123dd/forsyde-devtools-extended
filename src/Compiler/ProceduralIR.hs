@@ -1,8 +1,3 @@
--- | Procedural intermediate representation used by the ForSyDe compiler.
---
--- Primitive data types and literal values are defined centrally in
--- "Compiler.Types". This module only defines the procedural/C-oriented
--- type constructors and IR nodes that build on those shared definitions.
 module Compiler.ProceduralIR
   ( UnaryOperator (..),
     BinaryOperator (..),
@@ -22,11 +17,10 @@ module Compiler.ProceduralIR
     prettyStatement,
     prettyGlobal,
     prettyProgram,
-    prettyIRType,
   )
 where
 
-import Compiler.Types (DataLiteral (..), DataType (..), prettyDataType)
+import Compiler.ForSyDeIR
 import Data.List (intercalate)
 import Text.Printf (printf)
 
@@ -70,11 +64,13 @@ data BinaryOperator
   | GreaterEqual -- lhs >= rhs
   deriving (Show)
 
--- | Procedural/C-level types. Primitive types are represented by 'TData'
--- and use the canonical 'DataType' definition from "Compiler.Types".
+-- Types
 data Type
   = TVoid
-  | TData DataType
+  | TInt
+  | TBool
+  | TFloat
+  | TChar
   | TToken
   | TIdent String
   | TPointer Type -- int *pointer
@@ -82,42 +78,25 @@ data Type
   | TFunctionPointer Type [Type] -- int (*pointer)(int, int)
   | TQualifiedType [TypeQualifier] Type
 
--- | Convenient IR aliases for the canonical primitive data types.
--- tInt, tBool, tFloat, tChar :: Type
--- tInt = TData TInt
--- tBool = TData TBool
--- tFloat = TData TFloat
--- tChar = TData TChar
-
 -- Expressions
 data Expression
   = EVar String
-  | ELit DataLiteral
+  | EInt Int
+  | EBool Bool
+  | EFloat Float
+  | EChar Char
   | EString String
   | EBinOp BinaryOperator Expression Expression
   | EUnOp UnaryOperator Expression
   | ECall String [Expression] -- string(), simple function call
   | ECallExpr Expression [Expression] -- abc.foo(), enable more complex function call
-  | EArrayAccess Expression Expression
+  | EArrayAccess Expression Expression -- expr[expr], modified from cigrid for better expressiveness
   | EReference Expression -- &expr
   | EDereference Expression -- (*expr)
   | EMemberAccess Expression String -- expr.string
   | EPointerAccess Expression String -- expr->string
   | EParen Expression -- (expr)
   deriving (Show)
-
--- -- Compatibility patterns backed by the shared DataLiteral type.
--- pattern EInt :: Int -> Expression
--- pattern EInt n = ELit (LInt n)
---
--- pattern EFloat :: Float -> Expression
--- pattern EFloat f = ELit (LFloat f)
---
--- pattern EBool :: Bool -> Expression
--- pattern EBool b = ELit (LBool b)
---
--- pattern EChar :: Char -> Expression
--- pattern EChar c = ELit (LChar c)
 
 -- Statements
 data Statement
@@ -139,8 +118,8 @@ data Statement
 
 -- Globals
 data Global
-  = GFuncDeclare (Maybe StorageClass) Type String [(Type, String)] ([DataType], [DataType])
-  | GFuncDef (Maybe StorageClass) Type String [(Type, String)] ([DataType], [DataType]) Statement
+  = GFuncDeclare (Maybe StorageClass) Type String [(Type, String)] ([IRType], [IRType])
+  | GFuncDef (Maybe StorageClass) Type String [(Type, String)] ([IRType], [IRType]) Statement
   | GVarDeclare Type String
   | GVarDef Type String Expression
   | GStruct String [(Type, String)]
@@ -160,7 +139,7 @@ quotes s = "\"" ++ s ++ "\""
 indent :: String -> String
 indent = unlines . map ("  " ++) . lines
 
--- Pretty printing functions for ProceduralIR
+-- Pretty printing functions for ProceduralIR (now returning String)
 prettyUnaryOperator :: UnaryOperator -> String
 prettyUnaryOperator Negate = "-"
 prettyUnaryOperator LogicalNot = "!"
@@ -190,25 +169,22 @@ prettyBinaryOperator GreaterEqual = ">="
 prettyType :: Type -> String
 prettyType currentType = case currentType of
   TVoid -> "TVoid"
-  TData dataType -> "TData(" ++ prettyDataType dataType ++ ")"
+  TInt -> "TInt"
+  TFloat -> "TFloat"
+  TChar -> "TChar"
   TToken -> "TToken"
   TIdent tyId -> printf "TIdent(%s)" (quotes tyId)
   TPointer ty -> printf "TPointer(%s)" (prettyType ty)
   TReference ty -> printf "TReference(%s)" (prettyType ty)
-  TFunctionPointer ty typeParameters ->
-    printf
-      "TFunctionPointer(%s, {%s})"
-      (prettyType ty)
-      (intercalate ", " (map prettyType typeParameters))
-  TQualifiedType qualifiers ty ->
-    printf
-      "%s %s"
-      (intercalate " " (map prettyTypeQualifier qualifiers))
-      (prettyType ty)
+  TFunctionPointer ty typeParameters -> printf "TFunctionPointer(%s, {%s})" (prettyType ty) (intercalate ", " (map prettyType typeParameters))
+  TQualifiedType qualifers ty -> printf "%s %s" (intercalate " " (map (prettyTypeQualifier) qualifers)) (prettyType ty)
 
 prettyExpression :: Expression -> String
 prettyExpression (EVar x) = "EVar" ++ parens (quotes x)
-prettyExpression (ELit lit) = "ELit" ++ parens (show lit)
+prettyExpression (EInt i) = "EInt" ++ parens (show i)
+prettyExpression (EFloat f) = "EFloat" ++ parens (show f)
+prettyExpression (EBool b) = "EBool" ++ parens (show b)
+prettyExpression (EChar c) = "EChar" ++ parens (show c)
 prettyExpression (EString s) = "EString" ++ parens (show s)
 prettyExpression (EBinOp bop expressionA expressionB) =
   "EBinOp"
@@ -317,7 +293,9 @@ prettyStatement (SArrayAssign name index maybeLabel expression) =
           ++ ", "
           ++ prettyExpression index
           ++ ", "
-          ++ maybe "" quotes maybeLabel
+          ++ case maybeLabel of
+            Nothing -> ""
+            Just label -> quotes label
           ++ ", "
           ++ prettyExpression expression
       )
@@ -336,7 +314,9 @@ prettyStatement (SIf expression statement maybeStatement) =
           ++ ", "
           ++ prettyStatement statement
           ++ ", "
-          ++ maybe "" prettyStatement maybeStatement
+          ++ case maybeStatement of
+            Nothing -> ""
+            Just elseStatement -> prettyStatement elseStatement
       )
 prettyStatement (SWhile expression statement) =
   "SWhile"
@@ -358,7 +338,10 @@ prettyStatement (SFor initStatement condExpression updateStatement statement) =
       )
 prettyStatement SBreak = "SBreak"
 prettyStatement (SReturn maybeExpression) =
-  "SReturn" ++ maybe "" (parens . prettyExpression) maybeExpression
+  "SReturn"
+    ++ case maybeExpression of
+      Nothing -> ""
+      Just expression -> parens (prettyExpression expression)
 prettyStatement (SGoto label) = "SGoto" ++ parens (quotes label)
 prettyStatement (SLabel label) = "SLabel" ++ parens (quotes label)
 
@@ -380,9 +363,11 @@ prettyStorageClass storageClass = case storageClass of
   Extern -> "extern"
   TypeDefinition -> "typedef"
 
--- | Pretty-print a canonical primitive type from "Compiler.Types".
-prettyIRType :: DataType -> String
-prettyIRType = prettyDataType
+prettyIRType :: IRType -> String
+prettyIRType IRIntType = "IntType"
+prettyIRType IRFloatType = "FloatType"
+prettyIRType IRBoolType = "BoolType"
+prettyIRType _ = "Should not come here..."
 
 prettyGlobal :: Global -> String
 prettyGlobal global = case global of
@@ -397,7 +382,7 @@ prettyGlobal global = case global of
       (intercalate ", " (map prettyIRType outputTypes))
   GFuncDeclare Nothing returnType funcId parameters (inputTypes, outputTypes) ->
     printf
-      "GFuncDeclare(%s, %s, {%s}, (%s -> %s))"
+      "GFuncDeclare(%s, %s, {%s}, (%s -> s))"
       (prettyType returnType)
       (quotes funcId)
       (intercalate ", " (map prettyParam parameters))
@@ -440,5 +425,4 @@ prettyGlobal global = case global of
       (intercalate ",\n" (map prettyParam fields))
 
 prettyProgram :: Program -> String
-prettyProgram (Prog globals) =
-  intercalate "\n\n" (map prettyGlobal globals) <> "\n"
+prettyProgram (Prog globals) = intercalate "\n\n" (map prettyGlobal globals) <> "\n"

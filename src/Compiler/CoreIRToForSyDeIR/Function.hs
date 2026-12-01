@@ -76,19 +76,19 @@ splitFunctionType ty =
     Nothing ->
       ([], ty)
 
-translateCoreTypeToIR :: Type -> Maybe DataType
+translateCoreTypeToIR :: Type -> Maybe IRType
 translateCoreTypeToIR ty =
   case splitTyConApp_maybe ty of
     Just (tyCon, [])
-      | tyCon == intTyCon -> Just TInt
-      | tyCon == floatTyCon -> Just TFloat
-      | tyCon == boolTyCon -> Just TBool
+      | tyCon == intTyCon -> Just IRIntType
+      | tyCon == floatTyCon -> Just IRFloatType
+      | tyCon == boolTyCon -> Just IRBoolType
     Just (tyCon, [elementType])
       | tyCon == listTyCon ->
           translateCoreTypeToIR elementType
     _ -> Nothing
 
-extractOutputTypes :: Type -> Maybe [DataType]
+extractOutputTypes :: Type -> Maybe [IRType]
 extractOutputTypes ty =
   case splitTyConApp_maybe ty of
     Just (tyCon, typeArguments)
