@@ -1,6 +1,8 @@
 module ArgumentsMain where
 
+import Data.Char (toLower)
 import Options.Applicative
+import System.FilePath (takeExtension)
 
 -- Which file to use for input
 data Input
@@ -8,7 +10,7 @@ data Input
 
 -- Output, can either be a file or stdout
 data Output
-  = OutputFile (FilePath, HasExtension)
+  = OutputFile (Maybe FilePath, HasExtension)
   | StdOut
 
 data HasExtension
@@ -39,10 +41,15 @@ data Target
 data InputType
   = StdIn
   | Predefined
+  deriving (Eq)
 
 data Runs
   = Limited Int
   | Perpetual
+
+data StrategyType
+  = StrategyGreedy
+  | StrategyHuLevel
 
 data Arguments = Arguments
   { -- Files
@@ -56,7 +63,12 @@ data Arguments = Arguments
     iType :: InputType,
     runs :: Runs,
     -- Path to the package DB containing ForSyDe Shallow
-    forSyDePath :: Maybe FilePath
+    forSyDePath :: Maybe FilePath,
+
+    -- Scheduling strategy
+    scheduleStrategy :: StrategyType,
+    numCores :: Int,
+    benchmark :: Bool
   }
 
 -- Handle file input, always need to define a file
@@ -74,12 +86,14 @@ outputFileTop =
     <|> outputFileStdOut
 
 -- Function to create a filepath with file extension
-fileName :: ReadM (FilePath, HasExtension)
+fileName :: ReadM (Maybe FilePath, HasExtension)
 fileName = str >>= returnFile
   where
-    returnFile s = pure (s, WithFileExtension)
+    returnFile s =
+      let hasExtension = if null (takeExtension s) then NoFileExtension else WithFileExtension
+       in pure (Just s, hasExtension)
 
--- Output to file optionally, otherwise stdout by default
+-- Output to stdout optionally, otherwise to file by default
 outputFile :: Parser Output
 outputFile =
   option
@@ -87,8 +101,8 @@ outputFile =
     ( short 'o'
         <> long "output"
         <> metavar "OUTPUT"
-        <> value (OutputFile ("main", NoFileExtension))
-        <> help "Output filename"
+        <> value (OutputFile (Nothing, NoFileExtension))
+        <> help "Output filename/project name"
     )
 
 outputFileStdOut :: Parser Output
@@ -264,6 +278,44 @@ forSyDePathOption =
         <> help "The path to the ForSyDe Shallow package (unspecified by default)"
     )
 
+-- Flag for scheduling strategy: defaults to greedy.
+scheduleStrategyOption :: Parser StrategyType
+scheduleStrategyOption =
+  option
+    (str >>= parseStrategy)
+    ( long "schedule-strategy"
+        <> long "strategy"
+        <> metavar "STRATEGY"
+        <> value StrategyGreedy
+        <> help "Scheduling strategy to use: greedy (default), hu-level"
+    )
+  where
+    parseStrategy s = case map toLower s of
+      "greedy" -> pure StrategyGreedy
+      "hu-level" -> pure StrategyHuLevel
+      other -> readerError ("Unknown scheduling strategy '" ++ other ++ "'. Supported strategies: greedy, hu-level")
+
+-- Optional flag for number of cores: default is 2 cores.
+numCoresOption :: Parser Int
+numCoresOption =
+  option
+    auto
+    ( short 'c'
+        <> long "cores"
+        <> metavar "NUM_CORES"
+        <> value 2
+        <> showDefault
+        <> help "Number of cores to use for multi-core scheduling"
+    )
+
+-- Optional flag to include BENCH_START() and BENCH_END() timing hooks in generated C.
+benchmarkOption :: Parser Bool
+benchmarkOption =
+  switch
+    ( long "benchmark"
+        <> help "Include BENCH_START() and BENCH_END() timing hooks in generated C code (disabled by default)"
+    )
+
 -- Top level argument parsing function, takes 4 flags.
 arguments :: Parser Arguments
 arguments =
@@ -275,3 +327,6 @@ arguments =
     <*> ioTop
     <*> runsTop
     <*> forSyDePathOption
+    <*> scheduleStrategyOption
+    <*> numCoresOption
+    <*> benchmarkOption

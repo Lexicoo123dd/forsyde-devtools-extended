@@ -1,6 +1,6 @@
 module Main where
 
-import ArgumentsMain (Output (..), HasExtension (..), OutputFormat (..), Input (..), Arguments (Arguments), arguments)
+import ArgumentsMain (Output (..), OutputFormat (..), Input (..), Arguments (Arguments), arguments, StrategyType (..), InputType (..))
 import Compiler.CoreIR (prettyCoreProgram)
 import Compiler.CoreIRToForSyDeIR (translateCoreProgram)
 import Compiler.ForSyDeIR (prettyIRJSON, prettyIRSystem)
@@ -8,8 +8,10 @@ import Compiler.ForSyDeIRToProceduralIR (translateIRSystemToProgram)
 import Compiler.GHCCoreAPI (compileToCoreWithForSyDePath)
 import Compiler.ProceduralIR (prettyProgram)
 import Compiler.ProceduralIRToC (translateProgram)
-import Compiler.Scheduler.SDFSchedule (Schedule (..), computeScheduleAndBuffers, computeScheduleAndBuffersPrint)
+import Compiler.SchedulerMain (generateSchedule, prettySchedule)
+import Compiler.Scheduler.Common (SchedulingStrategy (..), Schedule (..))
 import Options.Applicative
+import Utilities.OutputHandler (write_output, setupCOutput)
 
 {-
 
@@ -44,23 +46,6 @@ import Options.Applicative
 
 -}
 
-write_output :: Output -> OutputFormat -> [Char] -> IO ()
-write_output StdOut _ s =
-  putStr s
-write_output (OutputFile (output_file, WithFileExtension)) _ s =
-  writeFile output_file s
-write_output (OutputFile (output_file, NoFileExtension)) extension s =
-  writeFile (generateDefaultFileName output_file extension) s
-
--- Function for generating default file names
-generateDefaultFileName :: FilePath -> OutputFormat -> FilePath
-generateDefaultFileName f OutputC = f ++ ".c"
-generateDefaultFileName f OutputCore = f ++ ".hcr"
-generateDefaultFileName f OutputForSyDeIR = f ++ ".fir"
-generateDefaultFileName f OutputForSyDeIRJSON = f ++ ".json"
-generateDefaultFileName f OutputProceduralIR = f ++ ".pir"
-generateDefaultFileName f OutputSchedule = f ++ ".sched"
-
 -- Main function for running after arguments have been returned from main.
 -- Pattern matches on the requested output type to determine which stages
 -- of the compilation pipeline are required.
@@ -69,37 +54,54 @@ generateDefaultFileName f OutputSchedule = f ++ ".sched"
 -- since the compiler doesn't go backwards.
 
 run :: Arguments -> IO ()
-run (Arguments (InputFile input_file) output_file outputType target inputType runs pkgPath) = do
+run (Arguments (InputFile input_file) output_file outputType target inputType runs pkgPath stratOpt numCores benchmark) = do
   (core, dflags) <- compileToCoreWithForSyDePath pkgPath input_file
-  let outputIR = case outputType of
+  let (outputIR, iomaybe) = case outputType of
         OutputCore ->
-          prettyCoreProgram dflags core
+          (prettyCoreProgram dflags core, Nothing)
         OutputForSyDeIR -> do
           let (forsydeIR, _) = translateCoreHelper dflags core
-          prettyIRSystem dflags forsydeIR
+          (prettyIRSystem dflags forsydeIR, Nothing)
         OutputForSyDeIRJSON -> do
           let (forsydeIR, _) = translateCoreHelper dflags core
-          prettyIRJSON forsydeIR
+          (prettyIRJSON forsydeIR, Nothing)
         OutputSchedule -> do
           let (forsydeIR, _) = translateCoreHelper dflags core
-          computeScheduleAndBuffersPrint forsydeIR
+          let sched = computeScheduleHelper forsydeIR
+          (prettySchedule forsydeIR sched, Nothing)
         OutputProceduralIR -> do
           let (forsydeIR, lookupSignals) = translateCoreHelper dflags core
-          let (schedule, buffers, delayBuffers) = computeScheduleHelper forsydeIR
-          prettyProgram $ translateIRSystemToProgram dflags schedule buffers delayBuffers lookupSignals inputType runs forsydeIR
+          let sched = computeScheduleHelper forsydeIR
+          (prettyProgram $ translateIRSystemToProgram dflags sched lookupSignals target inputType runs benchmark forsydeIR, Nothing)
         OutputC -> do
           let (forsydeIR, lookupSignals) = translateCoreHelper dflags core
-          let (schedule, buffers, delayBuffers) = computeScheduleHelper forsydeIR
-          let proceduralIR = translateIRSystemToProgram dflags schedule buffers delayBuffers lookupSignals inputType runs forsydeIR
-          translateProgram proceduralIR target inputType True
-  write_output output_file outputType outputIR
+          let sched = computeScheduleHelper forsydeIR
+          let isMultiCore = length (schedPerCore sched) > 1
+          let effectiveInputType = if isMultiCore then Predefined else inputType
+          let proceduralIR = translateIRSystemToProgram dflags sched lookupSignals target effectiveInputType runs benchmark forsydeIR
+          let outputString = translateProgram proceduralIR target effectiveInputType True
+          let io = case output_file of
+                StdOut -> do
+                  putStr outputString
+                _ -> do
+                  cFilePath <- setupCOutput input_file output_file effectiveInputType forsydeIR sched
+                  writeFile cFilePath outputString
+          (outputString, Just io)
+  case iomaybe of
+    Nothing -> 
+      write_output output_file outputType outputIR input_file
+    Just io ->
+      io
   where
     translateCoreHelper dflags core = case translateCoreProgram dflags core of
       Left e -> error e
       Right v -> v
-    computeScheduleHelper forsydeIR = case computeScheduleAndBuffers forsydeIR of
+    computeScheduleHelper forsydeIR = case generateSchedule strat forsydeIR of
       Left e -> error e
-      Right (Schedule v) -> v
+      Right sched -> sched
+    strat = case stratOpt of
+        StrategyGreedy -> Greedy
+        StrategyHuLevel -> HuLevel numCores
 
 main :: IO ()
 main = run =<< execParser opts

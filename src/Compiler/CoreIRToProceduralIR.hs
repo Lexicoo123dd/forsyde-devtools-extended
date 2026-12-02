@@ -15,7 +15,7 @@ import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
 import GHC.Core
 import GHC.Plugins hiding (Type)
-import Utilities (Stack, emptyStack, pop, push, stackToList)
+import Utilities.Utilities (Stack, emptyStack, pop, push, stackToList)
 
 -- | The `TranslationContext` is a data type which is used to pass around
 -- context required to complete the translation of Core IR to Procedural IR.
@@ -281,12 +281,12 @@ translateBranch context alts cond inputId inputIndex =
 
       -- Construct SIf with the else branch
       topIfStmt = case maybeBooleanBranches of
-        Just (targetExpr, thenExpr, elseExpr) ->
+        Just (targetExpr1, thenExpr, elseExpr) ->
           let contextThen = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
               contextElse = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
               thenScope = ensureScope (scope contextThen)
               elseScope = Just (ensureScope (scope contextElse))
-           in SIf targetExpr thenScope elseScope
+           in SIf targetExpr1 thenScope elseScope
         _ ->
           -- Extract comparison condition and body from an alternative
           let extractBranch = \case
