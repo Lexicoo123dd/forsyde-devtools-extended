@@ -6,8 +6,7 @@ The central distinction is:
 
 - `Compiler.Types` defines the shared primitive data types and literal values.
 - `Compiler.ForSyDeIR` carries those types through the signal/function representation.
-- `Compiler.ProceduralIR` represents C-oriented types and expressions.
-- The translation modules connect GHC Core, ForSyDeIR, ProceduralIR, and generated C.
+- `Compiler.ProceduralIR` represents C-oriented type expressions.
 
 ## 1. The type system at a glance
 
@@ -128,9 +127,7 @@ For a supported primitive signal type, the intended flow is:
 2. **ForSyDeIR**
    - The recognised type is stored as a `DataType` on an `IRSignal` or in an `IRFunction` input/output type list.
 3. **ForSyDeIR to ProceduralIR**
-   - `Compiler.ForSyDeIRToProceduralIR` converts a `DataType` to a ProceduralIR `Type` using `irTypeToCType = TData`.
-   - For example, `TInt` becomes `TData TInt`.
-   - Literal values are converted to expressions with `irLiteralToExpression = ELit`.
+   - The `C` types defined in ProceduralIR is just a `TData` of type `DataType`, so a `TInt` is defined as `(TData TInt)`, the entire type systems uses `DataType` instead of mulitple different systems that needs to be translated. 
 4. **Core function translation**
    - `Compiler.CoreIRToProceduralIR` uses `DataLiteral` for literals (`FLit DataLiteral`, then `ELit lit`).
    - It uses `cUnionField` to select the token union member when reading input tokens and writing output tokens.

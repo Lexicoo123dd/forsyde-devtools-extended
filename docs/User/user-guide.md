@@ -7,12 +7,14 @@ The output of the usage and help prompts for the ForSyDe DevTools compiler is sh
 $ stack exec forsyde-compiler-exe -- --help
 ForSyDe DevTools
 
-Usage: forsyde-compiler-exe INPUT [(-o|--output OUTPUT) | --stdout] 
-                            [--output-c | --output-core | --output-forsyde-ir | 
-                              --output-forsyde-ir-json | 
-                              --output-procedural-ir | --output-schedule] 
-                            [-t|--target TARGET] [--input-type INPUTTYPE] 
+Usage: forsyde-compiler-exe INPUT [(-o|--output OUTPUT) | --stdout]
+                            [--output-c | --output-core | --output-forsyde-ir |
+                              --output-forsyde-ir-json |
+                              --output-procedural-ir | --output-schedule]
+                            [-t|--target TARGET] [--input-type INPUTTYPE]
                             [--runs RUNS] [--forsyde-pkgpath ARG]
+                            [--schedule-strategy|--strategy STRATEGY]
+                            [-c|--cores NUM_CORES] [--benchmark]
 
   Compile a ForSyDe model
 
@@ -34,26 +36,25 @@ Available options:
                            set to 'predefined'. 1 By default, pass an integer
                            for a limited number or 'inf' to run the program
                            perpetually
-  --stragety-type          Choosen scheduling algorithm, `greedy`(default)          
-                          `hu-level`(mulitcore) 
   --forsyde-pkgpath ARG    The path to the ForSyDe Shallow package (unspecified
                            by default)
+  --schedule-strategy,--strategy STRATEGY
+                           Scheduling strategy to use: greedy (default),
+                           hu-level
+  -c,--cores NUM_CORES     Number of cores to use for multi-core scheduling
+                           (default: 2)
+  --benchmark              Include BENCH_START() and BENCH_END() timing hooks in
+                           generated C code (disabled by default)
   -h,--help                Show this help text
 ```
 
-By default the compiler will output a file named `main` with a specific extension depending on the output format.
-This can be overriden by either `--stdout` or `--output <name>`.
-
-To build the C output, the header files located at `examples/implementation/platform_independent/include` are needed. This can be accomplished by adding the include path to the compiler:
-```sh
-gcc -I examples/implementation/platform_independent <generated output>
-```
-
-Another option is to link the directory to where you are building it:
-```sh
-ln -s $PWD/examples/implementation/platform_independent/include <build directory>
-```
-
+By default reutrn all the generated files in the folder `output`, expect `--stdout` that just dumps the result to stdout. C ouputs are handled differntly from the other output formats. 
+### Other formats
+All other formats follows this pattern (if no specif name is specifed), `output/output-format/file_name.output-format`. So the `.fir` of example `SDF_example_001.hs` is placed in `output/fir/SDF_example_001.fir`. If a name is given (`-o`) then only the `file_name` is changed.
+### C
+C is handled differntly beacuse it needs the includes, so a *project* is created. This includes everything that is needed to compile the C code. So the *project* folder is defined as `output/project_name`, and by default it is just the compiled file name (e.g `output/SDF_example_001/`). The output flag specifes the *project* name and the C file, so with `-o test_1` generates `output/test_1/{include/, test_1.c, ...(whatever more is needed)}`.
+### PICO 
+<span style="color: red; font-size: 24px;">**NEEDS TO BE CHECKED (Noah)!**<br></span>
 To build the version for the ES-LabKit you need an existing project of the [ES-Lab-Kit](https://gits-15.sys.kth.se/mabecker/ES-Lab-Kit.git) repository created with `newembproj -noRTOS <name>`.
 Specify `--target=PICO2` to `forsyde-compiler-exe` so the right headers are included.
 Link the include directory as above and build according to the instructions.
@@ -73,8 +74,8 @@ Layout" at the bottom of the settings list which should make the diagram
 visible. The setting should persist, but if you get no diagram it is a good
 thing to check.
 
-![location of the debug option](klighd-debug.png)
-![location of the client layout option](klighd-client-layout.png)
+![location of the debug option](../Resources/Pictures/klighd-debug.png)
+![location of the client layout option](../Resources/Pictures/klighd-client-layout.png)
 
 Once you have a diagram, you can get to the source code related to the visual
 element being rendered by clicking on it, which will select it in the window
@@ -139,12 +140,12 @@ This will open up a new tab in the browser with the visualiser.
 
 ## Programming guidelines and restrictions
 
-Examples of supported ForSyDe Shallow models can be found in the [examples/model](../examples/model) directory. It is highly recommended to read through them and follow their style when using the ForSyDe DevTools.
+Examples of supported ForSyDe Shallow models can be found in the [examples/model](../../examples/model) directory. It is highly recommended to read through them and follow their style when using the ForSyDe DevTools.
 
+### Restrictions/Limitations
 The following is a set of programmer restrictions which limit what the compiler accepts as input Haskell and ForSyDe code.
 
 - The input program should be a correct Haskell/ForSyDe program. ForSyDe DevTools currently does not have any input validity checking mechanisms.
-- `if` expressions are not supported.
 - Netlists can only be defined using the identifier `system`.
 - `where` scopes are not allowed to be nested except for the initial module scope.
     Example of unallowed pattern:
@@ -178,6 +179,21 @@ The following is a set of programmer restrictions which limit what the compiler 
       s_out = d_1 s_in
     d_1 = delaySDF [0]
     ```
+- The keyword `undefined` is not supported
+  Example: 
+  ```
+    add :: [Int] -> [Int] -> [Int]
+    add x y = undefined
+  ```
+  Or
+  ```
+    a_a :: Signal Int -> Signal Int -> Signal Int
+    a_a s_1 s_2 = actor21SDF (1, 1) 1 undefined s_1 s_2
+  ```
+  Or
+  ```
+    a_a = actor21SDF (1, 1) 1 undefined
+  ```
 - Only signals are allowed inside the system.
     Example of unallowed pattern:
     ```Haskell
@@ -213,3 +229,14 @@ The following is a set of programmer restrictions which limit what the compiler 
     split [x] = ([x], [x])
     -- ...
     ```
+
+# What is supported
+
+- *Generic types system*. All types are not immedialy supported, and needs to be added. Currently only **Int, Float and Bool** are supported right now. 
+- **If** statments are supported, that inlcudes **Case** (see [examples](../../examples/model/SDF_if_examples/)). 
+- Supported operators are **Relational (<, <=, >, >= , ==, !=(/=))** (see [examples](../../examples/model/SDF_relational_examples/)) and **Logical (&&, ||, not)** (see [examples](../../examples/model/SDF_logical_examples/)), basic **Arithmetic (+, \*, div(integer div), /(float div), -, )**
+- Haskell code into **GHCore**, **ForSyDeIR**,**ProceduralIR**,**ForSyDeIO**,**ForSyDeIRJSON**,**Schedule**
+- Mulitcore ...
+- ForSyDeIO ...
+- Visualizer things ...
+- 

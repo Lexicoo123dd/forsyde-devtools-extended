@@ -32,8 +32,6 @@ stack exec forsyde-compiler-exe -- --help
 stack exec forsyde-lsp-exe -- --help
 ```
 
-For more information on how to use the compiler and LSP provided by the ForSyDe DevTools project, refer to the [user guide](docs/user-guide.md).
-
 ## Visualiser VSCode extension installation
 
 First, install the compiler and LSP as described in the previous section. Then, install the [KLighD Diagrams](https://marketplace.visualstudio.com/items?itemName=kieler.klighd-vscode) and [Haskell](https://marketplace.visualstudio.com/items?itemName=haskell.haskell) VSCode extensions. You will also need `npm`, at least version `11.11.*`, to build and package the extension. We recommend installing `npm` through the following [guide](https://nodejs.org/en/download).
@@ -49,6 +47,10 @@ cd ..
 ```
 
 For more information on how to setup and use the visualiser VSCode extension provided by the ForSyDe DevTools project, refer to the [user guide](docs/user-guide.md).
+
+## How to use
+
+See the [user guide](docs/User/user-guide.md) for more information on how to use the compiler
 
 ## Contributing
 <!-- To contribute to the project we recommend using Nix to setup your Haskell development environment. You can install Nix onto your system with the following instructions at [nixos.org](https://nixos.org/download/). This project makes use of nix flakes which need to be manually enabled by adding the following to your `nix.conf`:

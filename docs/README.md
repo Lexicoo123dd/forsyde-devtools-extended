@@ -41,7 +41,7 @@ Optional Goals:
 # Project Structure
 The following picture represents the whole structure of the ForSyDe DevTools project. The rectangular shapes represent an input or output component, while the elliptical shapes represent transitions between components.
 
-![ForSyDe DevTools Structure](forsyde-devtools-structure.svg)
+![ForSyDe DevTools Structure](Resources/Pictures/forsyde-devtools-structure.svg)
 
 ## Haskell
 [Haskell](https://www.haskell.org/) is a declarative, statically typed, lazy and purely functional programming language. It serves as the base for ForSyDe DevTools since it is both the implementation language of the ForSyDe DevTools and the primary language used to write models that can be compiled by the tool. [The Glasgow Haskell Compiler (GHC)](https://www.haskell.org/ghc/) version 9.10.2 is used to compile Haskell and [Cabal](https://www.haskell.org/cabal/) is used to build Haskell projects.
@@ -61,9 +61,9 @@ If you want a quick start with Haskell, please consult the Haskell [Get started]
 [ForSyDe.Shallow.MoC.SDF](https://hackage.haskell.org/package/forsyde-shallow-3.5.0.0/docs/ForSyDe-Shallow-MoC-SDF.html) is the list of models that follows the [Synchronous Data Flow (SDF)](https://en.wikipedia.org/wiki/Synchronous_Data_Flow) MoC. SDF is a model in which the amount of data that is consumed and produced by each actor is fixed and known beforehand. 
 
 An example SDF graph is shown below, where actors are depicted as blue circles, with directed edges showing the direction of the flow of data and the annotated numbers describing how many tokens are consumed and produced by each actor.
-![SDF graph](sdf.svg)
+![SDF graph](Resources/Pictures/sdf.svg)
 ## ForSyDe IR
-ForSyDe IR is a custom intermediate representation built by the ForSyDe DevTools team. It serves as the basis for the compiler and visualiser. The documentation of ForSyDe IR can be found in [ForSyDe IR](forsyde-ir.md) documentation.
+ForSyDe IR is a custom intermediate representation built by the ForSyDe DevTools team. It serves as the basis for the compiler and visualiser. The documentation of ForSyDe IR can be found in [ForSyDe IR](Compiler/forsyde-ir.md) documentation.
 
 ## Compiler
 The compiler performs Static Scheduling on ForSyDe IR, uses the information from the scheduling and the ForSyDe IR to transform them into Procedural IR, and then transforms the Procedural IR to C code.
@@ -98,10 +98,10 @@ The Procedural IR is a custom intermediate representation built by the ForSyDe D
 
 The IR is heavily inspired by the Cigrid Language Reference Manual created by David Broman for the Compilers and Execution Environments (ID2202) course at KTH.
 
-The documentation of Procedural IR in ForSyDe DevTools can be found in [Procedural IR](procedural-ir.md) documentation.
+The documentation of Procedural IR in ForSyDe DevTools can be found in [Procedural IR](Compiler/procedural-ir.md) documentation.
 
 ### C Code
-C code generation is the last step in the compiler. The generated C code is a structural pretty printed from of Procedural IR. The generation also depends on the C code templates and libraries which are described in [c-code Templates](c-code-templates.md) documentation.
+C code generation is the last step in the compiler. The generated C code is a structural pretty printed from of Procedural IR. The generation also depends on the C code templates and libraries which are described in [c-code Templates](Compiler/c-code-templates.md) documentation.
 
 ## Visualiser
 The Visualiser continues from the ForSyDe Intermediate Representation,
@@ -127,7 +127,7 @@ It is described through JSON Schema [in the repository](https://github.com/kiele
 though that is not yet complete with all features KLighD-VSCode supports.
 
 ### Graphical Representation 
-![Diagram of SDF_example_002.hs](./example_model.svg)
+![Diagram of SDF_example_002.hs](Resources/Pictures/example_model.svg)
 
 The design-choices and implementation of ELK and KLighD have influenced
 the representation we chose for the models.
@@ -158,4 +158,4 @@ In summary:
 - Global input and output have no shape, just the label
 
 ## Testing
-Testing is crucial to check the correctness and the integrity of the work. Tests are manually written and exposed to a test suite in order to execute them. The documentation of the testing in ForSyDe DevTools can be found in [Testing](testing.md) documentation.
+Testing is crucial to check the correctness and the integrity of the work. Tests are manually written and exposed to a test suite in order to execute them. The documentation of the testing in ForSyDe DevTools can be found in [Testing](Resources/testing.md) documentation.
