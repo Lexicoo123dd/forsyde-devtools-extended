@@ -2,6 +2,7 @@ module ArgumentsMain where
 
 import Data.Char (toLower)
 import Options.Applicative
+import System.FilePath (takeExtension)
 
 -- Which file to use for input
 data Input
@@ -9,7 +10,7 @@ data Input
 
 -- Output, can either be a file or stdout
 data Output
-  = OutputFile (FilePath, HasExtension)
+  = OutputFile (Maybe FilePath, HasExtension)
   | StdOut
 
 data HasExtension
@@ -85,12 +86,14 @@ outputFileTop =
     <|> outputFileStdOut
 
 -- Function to create a filepath with file extension
-fileName :: ReadM (FilePath, HasExtension)
+fileName :: ReadM (Maybe FilePath, HasExtension)
 fileName = str >>= returnFile
   where
-    returnFile s = pure (s, WithFileExtension)
+    returnFile s =
+      let hasExtension = if null (takeExtension s) then NoFileExtension else WithFileExtension
+       in pure (Just s, hasExtension)
 
--- Output to file optionally, otherwise stdout by default
+-- Output to stdout optionally, otherwise to file by default
 outputFile :: Parser Output
 outputFile =
   option
@@ -98,7 +101,7 @@ outputFile =
     ( short 'o'
         <> long "output"
         <> metavar "OUTPUT"
-        <> value (OutputFile ("main", NoFileExtension))
+        <> value (OutputFile (Nothing, NoFileExtension))
         <> help "Output filename/project name"
     )
 

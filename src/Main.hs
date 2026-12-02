@@ -89,7 +89,7 @@ run (Arguments (InputFile input_file) output_file outputType target inputType ru
           (outputString, Just io)
   case iomaybe of
     Nothing -> 
-      write_output output_file outputType outputIR
+      write_output output_file outputType outputIR input_file
     Just io ->
       io
   where

@@ -27,13 +27,30 @@ import System.FilePath
     (</>),
   )
 
-write_output :: Output -> OutputFormat -> [Char] -> IO ()
-write_output StdOut _ s =
+write_output :: Output -> OutputFormat -> [Char] -> FilePath -> IO ()
+write_output StdOut _ s _ =
   putStr s
-write_output (OutputFile (output_file, WithFileExtension)) _ s =
-  writeFile output_file s
-write_output (OutputFile (output_file, NoFileExtension)) extension s =
-  writeFile (generateDefaultFileName output_file extension) s
+write_output (OutputFile (filename, hasExt)) format s inputPath = do
+  let filename1 = case filename of
+        Nothing -> takeBaseName inputPath
+        Just f -> f
+  let filename2 = case hasExt of
+        NoFileExtension -> generateDefaultFileName filename1 format
+        WithFileExtension -> filename1
+  path <- generateOutputPath filename2 format
+  writeFile path s
+
+generateOutputPath :: FilePath -> OutputFormat -> IO FilePath
+generateOutputPath f OutputC = pure f
+generateOutputPath f outputFormat = do
+  let outputDir = "output" </> case outputFormat of
+        OutputCore -> "core"
+        OutputForSyDeIR -> "forsyde-ir"
+        OutputForSyDeIRJSON -> "json"
+        OutputProceduralIR -> "procedural-ir"
+        OutputSchedule -> "schedule"
+  createDirectoryIfMissing True outputDir
+  pure (outputDir </> f)
 
 -- Function for generating default file names
 generateDefaultFileName :: FilePath -> OutputFormat -> FilePath
@@ -65,20 +82,26 @@ setupCOutput inputPath outputVal effectiveInputType forsydeIR schedule = do
 resolveCOutput :: FilePath -> Output -> (FilePath, FilePath)
 resolveCOutput inputPath outputVal = case outputVal of
   StdOut -> ("", "")
-  OutputFile (rawPath, hasExt) ->
-    let ext = takeExtension rawPath
-        dir = takeDirectory rawPath
-        stem = takeBaseName inputPath
-     in if ext == ".c"
-          then
-            if dir == "" || dir == "."
-              then let outDir = "output" </> dropExtension (takeFileName rawPath) in (outDir, outDir </> takeFileName rawPath)
-              else (dir, "output" </> rawPath)
-          else
-            let targetDir = case (rawPath, hasExt) of
-                  ("main", NoFileExtension) -> "output" </> stem
-                  _ -> "output" </> rawPath
-             in (targetDir, targetDir </> "main.c")
+  OutputFile (Just rawPath, hasExt) ->
+    resolveCOutput2 rawPath hasExt
+  OutputFile (Nothing, hasExt) ->
+    let rawPath = "main"
+     in resolveCOutput2 rawPath hasExt
+  where
+    resolveCOutput2 rawPath hasExt =
+      let ext = takeExtension rawPath
+          dir = takeDirectory rawPath
+          stem = takeBaseName inputPath
+       in if ext == ".c"
+            then
+              if dir == "" || dir == "."
+                then let outDir = "output" </> dropExtension (takeFileName rawPath) in (outDir, outDir </> takeFileName rawPath)
+                else (dir, "output" </> rawPath)
+            else
+              let targetDir = case (rawPath, hasExt) of
+                    ("main", NoFileExtension) -> "output" </> stem
+                    _ -> "output" </> rawPath
+               in (targetDir, targetDir </> "main.c")
 
 -- | Copies the repository's `include` directory into the target directory.
 setupIncludeDir :: FilePath -> IO ()
