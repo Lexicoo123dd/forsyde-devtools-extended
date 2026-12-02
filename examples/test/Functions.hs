@@ -18,7 +18,10 @@ actor_2 s_in = actor11SDF 1 1 f_2 s_in
 
 -- Function definitions
 f_1 :: [Int] -> [Int]
-f_1 [x] = [x + 1]
+f_1 [x] = if x == x then [x + x + x + 1] else [x + x - 1]
 
 f_2 :: [Int] -> [Int]
-f_2 [x] = [x * 2]
+f_2 [x] = case x of
+  0 -> [x * 2 + 1]
+  1 -> [x * x * 2 - 1]
+  _ -> [x * x * x * 2 `div` 4]

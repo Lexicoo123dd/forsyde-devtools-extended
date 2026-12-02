@@ -11,7 +11,8 @@ systemgraph {
     },
     "operationRequirements": {
       "default": {
-        "add": 1_i
+        "add": 3_i,
+        "sub": 1_i
       }
     }
   }
@@ -27,7 +28,10 @@ systemgraph {
     },
     "operationRequirements": {
       "default": {
-        "mul": 1_i
+        "add": 1_i,
+        "div": 1_i,
+        "mul": 3_i,
+        "sub": 1_i
       }
     }
   }

@@ -105,7 +105,7 @@ spec = do
       loopedSystemString <- readFile "examples/test/Looped.fiodl"
       normalise (prettyForSyDeIO dflags loopedSystem)
         `shouldBe` normalise (loopedSystemString)
-    it "System with functions" $ do
+    it "System with functions and branches" $ do
       let inputFile = "examples/test/Functions.hs"
       (core, dflags) <- compileToCoreWithForSyDePath Nothing inputFile
       let (functionsSystem, _) = translateCoreHelper dflags core

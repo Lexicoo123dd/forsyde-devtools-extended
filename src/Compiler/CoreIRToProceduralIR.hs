@@ -15,11 +15,11 @@ import Compiler.CoreType (translateCoreTypeToIR)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
 import Compiler.Types (cUnionField)
-import Data.List (elemIndex)
+import Data.List (elemIndex, nub)
 import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
 import GHC.Core
-import GHC.Plugins hiding (Type)
+import GHC.Plugins hiding (count, Type)
 import Utilities.Utilities (Stack, emptyStack, pop, push, stackToList)
 
 -- | The `TranslationContext` is a data type which is used to pass around
@@ -56,6 +56,7 @@ data FunctionContent
   | FLogicalAnd
   | FLogicalOr
   | FLogicalNot
+  deriving (Eq)
 
 initialTranslationContext :: DynFlags -> TranslationContext
 initialTranslationContext dflags =
@@ -294,13 +295,14 @@ translateBranch context alts cond inputId inputIndex functionContentList =
           _ -> Nothing
 
       -- Construct SIf with the else branch
-      topIfStmt = case maybeBooleanBranches of
+      (topIfStmt, functionContentListTop) = case maybeBooleanBranches of
         Just (targetExpr1, thenExpr, elseExpr) ->
-          let (contextThen, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
-              (contextElse, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
+          let (contextThen, functionContentListThen) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+              (contextElse, functionContentListElse) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex elseExpr
               thenScope = ensureScope (scope contextThen)
               elseScope = Just (ensureScope (scope contextElse))
-           in SIf targetExpr1 thenScope elseScope
+              mergedFunctionContent = mergeFunctionContent functionContentListThen functionContentListElse
+           in (SIf targetExpr1 thenScope elseScope, mergedFunctionContent)
         _ ->
           -- Extract comparison condition and body from an alternative
           let extractBranch = \case
@@ -315,29 +317,30 @@ translateBranch context alts cond inputId inputIndex functionContentList =
                 _ -> Nothing
 
               -- Translate DEFAULT branch (if present) to serve as the innermost else scope
-              baseElseScope = case maybeDefaultExpr of
+              (baseElseScope,functionContentListElse) = case maybeDefaultExpr of
                 Just defExpr ->
-                  let (contextDef, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
-                   in Just (ensureScope (scope contextDef))
-                Nothing -> Nothing
+                  let (contextDef, functionContentList2) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
+                   in (Just (ensureScope (scope contextDef)), functionContentList2)
+                Nothing -> (Nothing, functionContentList)
 
               branchList = mapMaybe extractBranch alts
 
               -- Build an SIf node for each literal branch, nesting the remaining branches in the else scope
-              buildIf (condExpr, thenExpr) currentElse =
-                let (contextThen, _) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
+              buildIf (condExpr, thenExpr) (currentElse, currentFunctionList) =
+                let (contextThen, functionContentListThen) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex thenExpr
                     thenScope = ensureScope (scope contextThen)
                     elseScope = currentElse
-                 in Just (SIf condExpr thenScope elseScope)
-           in case foldr buildIf baseElseScope branchList of
-                Just ifStmt -> ifStmt
-                Nothing -> error "translatebranch - no valid branches found to translate"
+                    mergedFunctionList = mergeFunctionContent functionContentListThen currentFunctionList
+                 in (Just (SIf condExpr thenScope elseScope), mergedFunctionList)
+           in case foldr buildIf (baseElseScope, functionContentListElse) branchList of
+                (Just ifStmt, functionList) -> (ifStmt, functionList)
+                (Nothing, _) -> error "translatebranch - no valid branches found to translate"
 
       -- Attach/append if statement to existing statements
       existingStmts = case scope context of
         SScope stmts -> stmts
         other -> [other]
-   in (context {scope = SScope (existingStmts ++ [topIfStmt])}, functionContentList)
+   in (context {scope = SScope (existingStmts ++ [topIfStmt])}, functionContentListTop)
 
 -- | Translates the main `CoreExpr` of an `IRFunction` into a list of
 -- `FunctionContent`. The returned `FunctionContent` list is in reverse polish
@@ -412,6 +415,18 @@ translateFunctionContent context contentList =
       let typeTranslation = cUnionField outputSignalType
           outputStmts = map (\(idx, expr) -> SArrayAssign outputSignalId (ELit (LInt idx)) (Just typeTranslation) expr) (zip [0 ..] exprList)
        in (acc ++ outputStmts)
+
+-- Merges together two lists of FunctionContent, keeping the larger count of the two.
+-- E.g. mergeFunctionContent [FPlus Fplus FDiv] [FPlus FDiv FDiv] -> [FPlus FPlus FDiv FDiv]
+-- Used for merging branching content from cases/if-else statements, so that the larger possible count is used.
+-- This is O(n^2). Should be possible to optimise, with more lines.
+mergeFunctionContent :: [FunctionContent] -> [FunctionContent] -> [FunctionContent]
+mergeFunctionContent xs ys =
+  concatMap expand (nub (xs ++ ys))
+  where
+    expand content =
+      replicate (max (count content xs) (count content ys)) content
+    count content = length . filter (== content)
 
 -- Helper function to handle the case when the `FunctionContent` represents
 -- a `BinaryOperator`
