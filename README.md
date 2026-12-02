@@ -3,19 +3,30 @@ The ForSyDe DevTools project provides a compiler and visualiser for [ForSyDe Sha
 
 A pre-study related to this project was conducted as part of the [II2211 Research Methodology and Scientific Writing for Embedded Systems](https://www.kth.se/student/kurser/kurs/II2211?l=en) course, where a literature review was carried out to investigate existing approaches to developing a compiler which translates ForSyDe models. This pre-study can be found under the [docs](docs/ForSyDe-DevTools-PreStudy.pdf).
 
+A small research report on mulitcore algorithm selection is written, `have a refernce to it here`. 
+
 The original algorithm for generating code from SDF (Synchronous Data Flow) models written in ForSyDe can be found in this [paper](https://www.icas.org/icas_archive/ICAS2022/data/papers/ICAS2022_0604_paper.pdf).
 
+
+## What it can do
+- Compile down a subest of ForSyDe Shallow into C code, see more [extended language features]()...
+- Compile into mulitcore C code, for 2 platforms (RP2350 and unix system) [mulitcore]()...
+- Generate ForSyDeIO file (.fiodl) that can be used by applications such as IDeSyDe [fiodl]()...
+- Visualize the the system with different options, such as schedule, mulitcore or single core, [visualize]()...
+- `Something more?`
+
 ## Compiler and LSP installation
-The ForSyDe DevTools compiler and LSP have been developed using a specific version of the GHC API as the frontend; the current version of GHC being used is `9.10.2`. Thus, `stack` is required to build the devtools. We suggest using [`ghcup`](https://www.haskell.org/ghcup/install/) to install it. Using your system's package manager should work too.
+The ForSyDe DevTools compiler and LSP have been developed using a specific version of the GHC API as the frontend; the current version of GHC being used is `9.10.3`. Thus, `stack` is required to build the devtools. We suggest using [`ghcup`](https://www.haskell.org/ghcup/install/) to install it. Using your system's package manager should work too.
 
 With all dependencies resolved, you can install `forsyde-devtools` by cloning this repository and running `stack install` to build and install the compiler and language server.
 ```
-git clone https://github.com/sthaeron/forsyde-devtools.git
-cd forsyde-devtools
+git clone https://github.com/Lexicoo123dd/forsyde-devtools-extended.git
+cd forsyde-devtools-extended
 stack install
 ```
 
-This installs the compiler and LSP to `~/.local/bin`. Make sure this directory is in your shell path. Check by running `echo $PATH`. If it is not included, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration file. Then reinitialise your terminal shell. If you have successfully installed the devtools in your shell's path, you should be able to run the following commands:
+<!-- This installs the compiler and LSP to `~/.local/bin`. Make sure this directory is in your shell path. Check by running `echo $PATH`. If it is not included, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration file. Then reinitialise your terminal shell. If you have successfully installed the devtools in your shell's path, you should be able to run the following commands: -->
+After the compiler is installed run either of these commans in the root of the project:
 ```
 stack exec forsyde-compiler-exe -- --help
 stack exec forsyde-lsp-exe -- --help
@@ -40,7 +51,7 @@ cd ..
 For more information on how to setup and use the visualiser VSCode extension provided by the ForSyDe DevTools project, refer to the [user guide](docs/user-guide.md).
 
 ## Contributing
-To contribute to the project we recommend using Nix to setup your Haskell development environment. You can install Nix onto your system with the following instructions at [nixos.org](https://nixos.org/download/). This project makes use of nix flakes which need to be manually enabled by adding the following to your `nix.conf`:
+<!-- To contribute to the project we recommend using Nix to setup your Haskell development environment. You can install Nix onto your system with the following instructions at [nixos.org](https://nixos.org/download/). This project makes use of nix flakes which need to be manually enabled by adding the following to your `nix.conf`:
 ```
 experimental-features = nix-command flakes
 ```
@@ -52,17 +63,25 @@ The compiler and LSP can be individually built and run using the `nix build` a
 nix build
 nix run ".#forsyde-lsp" -- --help
 nix run ".#forsyde-compiler" -- examples/model/SDF_example_008.hs --stdout
-```
+``` -->
 
 For more information about contributing refer to our contribution [docs](docs/contribution.md).
 
 ## Project Contributors
+### 2025-2026
 - Michel Delli Abo
 - Samuel Miksits
 - Klara Modin
 - Mohammad Afif Ramadhan
 - Sebastian Thaeron
 - Zicong Zhang
+### 20206
+- Shuchang Hu
+- Fredrik Kis
+- Alexander Lundvall
+- Brian Onoszko
+- Aron Tiselius
+- Noah Törnqvist 
 
 ## Acknowledgements
 We would like to thank:

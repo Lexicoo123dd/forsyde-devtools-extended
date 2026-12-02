@@ -35,6 +35,8 @@ Available options:
                            set to 'predefined'. 1 By default, pass an integer
                            for a limited number or 'inf' to run the program
                            perpetually
+  --stragety-type          Choosen scheduling algorithm, `greedy`(default)          
+                          `hu-level`(mulitcore) 
   --forsyde-pkgpath ARG    The path to the ForSyDe Shallow package (unspecified
                            by default)
   -h,--help                Show this help text
