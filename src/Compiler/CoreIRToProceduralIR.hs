@@ -117,14 +117,15 @@ findActorFromFunctionId targetFunctionId constructors =
 -- based on the input and output signals of provided actor. Updates the
 -- `TranslationContext` with the input and output ids.
 getParameterList :: TranslationContext -> IRConstructor -> ([DataType], [DataType]) -> ([(Type, String)], TranslationContext)
-getParameterList context (IRActor _ _ _ (inputSignals, outputSignals)) (inputTypes, outputTypes) =
-  let inputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "input_" ++ show index)) (zip [1 :: Int ..] inputSignals)
-      outputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "output_" ++ show index)) (zip [1 :: Int ..] outputSignals)
+getParameterList context (IRActor _ _ _ (_inputSignals, _outputSignals)) (inputTypes, outputTypes) =
+  let inputParameters = map (\(index, dType) -> (TPointer (TData dType), "input_" ++ show index)) (zip [1 :: Int ..] inputTypes)
+      outputParameters = map (\(index, dType) -> (TPointer (TData dType), "output_" ++ show index)) (zip [1 :: Int ..] outputTypes)
       parametersList = inputParameters ++ outputParameters
       inputIdList = zip (map snd inputParameters) inputTypes
       outputIdList = zip (map snd outputParameters) outputTypes
       context1 = context {inputIds = inputIdList, outputIds = outputIdList}
    in (parametersList, context1)
+-- (parametersList, context1)
 getParameterList context (IRDelay _ _ _) _types = ([], context)
 
 getFunctionDeclaration :: [(Type, String)] -> IRId -> ([DataType], [DataType]) -> Global
@@ -279,7 +280,7 @@ translateBranch context alts cond inputId inputIndex functionContentList =
       -- Check if Boolean branches
       maybeTrueExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "True"]
       maybeFalseExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "False"]
-      
+
       -- Check if DEFAULT branch exists
       maybeDefaultExpr = case [e | Alt DEFAULT _ e <- alts] of
         (e : _) -> Just e
@@ -290,8 +291,9 @@ translateBranch context alts cond inputId inputIndex functionContentList =
         case (maybeTrueExpr, maybeFalseExpr, maybeDefaultExpr) of
           (Just trueExpr, Just falseExpr, _) -> Just (targetExpr, trueExpr, falseExpr)
           (Just trueExpr, Nothing, Just defaultExpr) -> Just (targetExpr, trueExpr, defaultExpr)
-          (Nothing, Just falseExpr, Just defaultExpr) -> let negatedCond = EUnOp LogicalNot (EParen targetExpr) in
-            Just (negatedCond, falseExpr, defaultExpr)
+          (Nothing, Just falseExpr, Just defaultExpr) ->
+            let negatedCond = EUnOp LogicalNot (EParen targetExpr)
+             in Just (negatedCond, falseExpr, defaultExpr)
           _ -> Nothing
 
       -- Construct SIf with the else branch
