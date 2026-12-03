@@ -138,7 +138,7 @@ translateIRConstructor initialContext constructor = case constructor of
     -- source rates, target rates, and a function as arguments.
     let inputRates = map (getTargetRate initialContext) inputSignals
         outputRates = map (getSourceRate initialContext) outputSignals
-        actorName = translateActorType actorType
+        actorName = generateCode inputSignals ++ "_" ++ generateCode outputSignals ++ "_" ++ translateActorType actorType
         translatedInputSignals = map (translateSignalId initialContext) inputSignals
         translatedOutputSignals = map (translateSignalId initialContext) outputSignals
         actorCallStmt =
@@ -166,6 +166,17 @@ translateIRConstructor initialContext constructor = case constructor of
       case lookup signalId (delayBuffers context) of
         Just bufferId -> bufferId
         Nothing -> signalId
+
+    generateCode :: [IRId] -> String
+    generateCode =
+      concatMap (typeCode . getSignalType initialContext)
+
+    typeCode :: DataType -> String
+    typeCode TInt = "i"
+    typeCode TFloat = "f"
+    typeCode TBool = "b"
+    typeCode _ = error ("Should not come here?")
+
     foldActorSignals :: [Statement] -> IRId -> [Statement]
     foldActorSignals acc signalId =
       if (elem signalId (systemInputs initialContext))
@@ -257,4 +268,3 @@ translateIRConstructor initialContext constructor = case constructor of
                in (newLineStmt : forStmt : acc)
             else
               acc
-
