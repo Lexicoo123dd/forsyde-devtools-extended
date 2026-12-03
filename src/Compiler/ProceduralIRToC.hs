@@ -205,6 +205,11 @@ translateGlobal global = case global of
       "%s {\n%s};"
       (structId)
       (intercalate ",\n" (map translateParam fields))
+  GMacroCall name arguments ->
+    printf
+      "%s(%s)"
+      (name)
+      (intercalate "," (map translateType arguments))
 
 translateProgram :: Program -> Target -> InputType -> Bool -> String
 translateProgram (Prog globals) target io includes =
@@ -235,6 +240,7 @@ translateProgram (Prog globals) target io includes =
         "typedef union types {\n"
           ++ intercalate "\n" (map cUnionMember uniqueTypes)
           ++ "\n} token;\n"
+
       outputProgram =
         if includes
           then
