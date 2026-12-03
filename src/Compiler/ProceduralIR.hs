@@ -36,18 +36,20 @@ data StorageClass
   | Static
   | Extern
   | TypeDefinition
+  deriving (Eq)
 
 data TypeQualifier
   = Const
   | Restrict
   | Volatile
+  deriving (Eq)
 
 data UnaryOperator
   = Negate -- -rhs
   | LogicalNot -- !rhs
   | Increment -- ++rhs
   | Decrement -- --rhs
-  deriving (Show)
+  deriving (Show, Eq)
 
 data BinaryOperator
   = Plus -- lhs + rhs
@@ -68,7 +70,7 @@ data BinaryOperator
   | LessEqual -- lhs <= rhs
   | Greater -- lhs > rhs
   | GreaterEqual -- lhs >= rhs
-  deriving (Show)
+  deriving (Show, Eq)
 
 -- | Procedural/C-level types. Primitive types are represented by 'TData'
 -- and use the canonical 'DataType' definition from "Compiler.Types".
@@ -81,6 +83,7 @@ data Type
   | TReference Type -- int &pointer
   | TFunctionPointer Type [Type] -- int (*pointer)(int, int)
   | TQualifiedType [TypeQualifier] Type
+  deriving (Eq)
 
 -- Expressions
 data Expression
@@ -98,7 +101,7 @@ data Expression
   | EPointerAccess Expression String -- expr->string
   | EParen Expression -- (expr)
   | ECast DataType Expression
-  deriving (Show)
+  deriving (Show, Eq)
 
 -- Statements
 data Statement
@@ -117,6 +120,7 @@ data Statement
   | SReturn (Maybe Expression)
   | SGoto String
   | SLabel String
+  deriving (Eq)
 
 -- Globals
 data Global
@@ -126,6 +130,7 @@ data Global
   | GVarDef Type String Expression
   | GStruct String [(Type, String)]
   | GMacroCall String [Type]
+  deriving (Eq)
 
 data Program = Prog [Global]
 
