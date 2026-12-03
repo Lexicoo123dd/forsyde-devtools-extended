@@ -26,6 +26,7 @@ data TranslationContext = TranslationContext
     benchmarkEnabled :: Bool, -- Whether to emit BENCH_START and BENCH_END hooks or not
     lookupSignals :: [(IRId, IRSignal)],
     actors :: [(IRId, [Statement])], -- Associated list of actor ids and statements
+    actorNames :: [(String, String, [Type])], -- Associated actor IDs and generated C function names
     signals :: [(IRId, Statement)], -- Associated list of signal ids and statement
     ioTokens :: [Statement], -- List of statements for input/output tokens
     initBuffers :: [Statement], -- List of statements for initialising signal buffers
@@ -138,6 +139,9 @@ translateIRConstructor initialContext constructor = case constructor of
     -- source rates, target rates, and a function as arguments.
     let inputRates = map (getTargetRate initialContext) inputSignals
         outputRates = map (getSourceRate initialContext) outputSignals
+        inputSignalsType = map (TData . getSignalType initialContext) inputSignals
+        outputSignalsType = map (TData . getSignalType initialContext) outputSignals
+        actorFunctionPrefix = generateCode inputSignals ++ "_" ++ generateCode outputSignals
         actorName = generateCode inputSignals ++ "_" ++ generateCode outputSignals ++ "_" ++ translateActorType actorType
         translatedInputSignals = map (translateSignalId initialContext) inputSignals
         translatedOutputSignals = map (translateSignalId initialContext) outputSignals
@@ -155,7 +159,13 @@ translateIRConstructor initialContext constructor = case constructor of
         inputStmts = foldl' foldActorSignals [] translatedInputSignals
         outputStmts = foldl' foldActorSignals [] translatedOutputSignals
         stmts = reverse inputStmts ++ [actorCallStmt] ++ reverse outputStmts
-        context1 = initialContext {actors = (actorId, stmts) : actors initialContext}
+        actorRates =
+          show (length inputSignals) ++ show (length outputSignals)
+        context1 =
+          initialContext
+            { actors = (actorId, stmts) : actors initialContext,
+              actorNames = (actorRates, actorFunctionPrefix, inputSignalsType ++ outputSignalsType) : actorNames initialContext
+            }
      in context1
   where
     -- Helper function used to update a signal id into its respecitve signal

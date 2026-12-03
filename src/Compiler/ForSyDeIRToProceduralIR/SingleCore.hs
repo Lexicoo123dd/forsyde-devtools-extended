@@ -5,6 +5,7 @@ import Compiler.ForSyDeIR
 import Compiler.ForSyDeIRToProceduralIR.Common
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
+import Data.List (nub)
 
 translateSingleCoreProgram :: Schedule -> TranslationContext -> IRSystem -> Program
 translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outputList) constructors _signalList functionList) = do
@@ -14,7 +15,9 @@ translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outpu
       context2 = foldl' (translateBuffer schedule) context1 bufferList
       context3 = foldl' (translateIRFunctionToGlobals constructors) context2 functionList
       main = translateContextToMain context3 scheduleList
-   in Prog (reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
+      actorFunctions =
+        nub $ map (\(rates, name, types) -> GMacroCall ("DEFINE_ACTOR_" ++ rates) ([TIdent name] ++ types)) (actorNames context3)
+   in Prog (actorFunctions ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
 
 -- | Translates a component of the buffer size list provided by the SDF
 -- scheduler into an io token statment, initialisation statement, and freeing

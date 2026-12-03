@@ -23,6 +23,7 @@ initialTranslationContext dflags input r benchmark lookupSignalList bList inputL
       benchmarkEnabled = benchmark,
       lookupSignals = lookupSignalList,
       actors = [],
+      actorNames = [],
       signals = [],
       ioTokens = [],
       initBuffers = [],
@@ -57,8 +58,9 @@ generateInputHeader (IRSystem (inputList, _) _ irSignals _) schedule =
       body =
         if null inputList
           then ""
-          else "/* Input consumption rates per schedule period and placeholder input arrays */\n"
-                 ++ concatMap genInputDef inputList
+          else
+            "/* Input consumption rates per schedule period and placeholder input arrays */\n"
+              ++ concatMap genInputDef inputList
    in headerGuard ++ body ++ footerGuard
 
 -- | Translates a ForSyDe IR `IRSystem` into a Procedural IR `Program`. Requires
