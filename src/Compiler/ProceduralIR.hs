@@ -82,13 +82,6 @@ data Type
   | TFunctionPointer Type [Type] -- int (*pointer)(int, int)
   | TQualifiedType [TypeQualifier] Type
 
--- | Convenient IR aliases for the canonical primitive data types.
--- tInt, tBool, tFloat, tChar :: Type
--- tInt = TData TInt
--- tBool = TData TBool
--- tFloat = TData TFloat
--- tChar = TData TChar
-
 -- Expressions
 data Expression
   = EVar String
@@ -106,19 +99,6 @@ data Expression
   | EParen Expression -- (expr)
   | ECast DataType Expression
   deriving (Show)
-
--- -- Compatibility patterns backed by the shared DataLiteral type.
--- pattern EInt :: Int -> Expression
--- pattern EInt n = ELit (LInt n)
---
--- pattern EFloat :: Float -> Expression
--- pattern EFloat f = ELit (LFloat f)
---
--- pattern EBool :: Bool -> Expression
--- pattern EBool b = ELit (LBool b)
---
--- pattern EChar :: Char -> Expression
--- pattern EChar c = ELit (LChar c)
 
 -- Statements
 data Statement
@@ -145,6 +125,7 @@ data Global
   | GVarDeclare Type String
   | GVarDef Type String Expression
   | GStruct String [(Type, String)]
+  | GMacroCall String [Type]
 
 data Program = Prog [Global]
 
@@ -440,6 +421,11 @@ prettyGlobal global = case global of
       "GStruct(%s {\n%s})"
       (quotes structId)
       (intercalate ",\n" (map prettyParam fields))
+  GMacroCall name arguments ->
+    printf
+      "GMacroCall(%s, {%s})"
+      (quotes name)
+      (intercalate ", " (map prettyType arguments))
 
 prettyProgram :: Program -> String
 prettyProgram (Prog globals) =
