@@ -11,6 +11,7 @@ import Compiler.ForSyDeIRToProceduralIR.MultiCore (translateMultiCoreProgram)
 import Compiler.ForSyDeIRToProceduralIR.SingleCore (translateSingleCoreProgram)
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
+import Compiler.Types (cTypeName)
 import Data.List (find)
 import GHC hiding (Target, targetId)
 
@@ -46,13 +47,14 @@ generateInputHeader (IRSystem (inputList, _) _ irSignals _) schedule =
       footerGuard = "#endif // INPUT_H\n"
 
       genInputDef sigId =
-        let (tgtActorId, tgtRate) = case find (\(IRSignal id' _ _ _) -> id' == sigId) irSignals of
-              Just (IRSignal _ _ _ (dstId, rate)) -> (dstId, rate)
-              Nothing -> (sigId, 1)
+        let (tgtActorId, tgtRate, signalType) = case find (\(IRSignal id' _ _ _) -> id' == sigId) irSignals of
+              Just (IRSignal _ typeDef _ (dstId, rate)) -> (dstId, rate, typeDef)
+              Nothing -> (sigId, 1, TInt) -- TODO: Now int is default here, this is not correct behavior
             reps = length (filter (== tgtActorId) flatSched)
             totalRate = max 1 (reps * tgtRate)
             rateDef = "#define RATE_" ++ show sigId ++ " " ++ show totalRate ++ "\n"
-            arrayDecl = "static const token input_" ++ show sigId ++ "[NUM_ITERATIONS * RATE_" ++ show sigId ++ "] = { 0 };\n"
+            sigType = cTypeName signalType
+            arrayDecl = "static const " ++ sigType ++ " input_" ++ show sigId ++ "[NUM_ITERATIONS * RATE_" ++ show sigId ++ "] = { 0 };\n"
          in rateDef ++ arrayDecl ++ "\n"
 
       body =

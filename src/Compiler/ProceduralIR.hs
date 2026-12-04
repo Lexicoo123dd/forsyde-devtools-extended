@@ -122,6 +122,7 @@ data Statement
   | SLabel String
   deriving (Eq)
 
+--
 -- Globals
 data Global
   = GFuncDeclare (Maybe StorageClass) Type String [(Type, String)] ([DataType], [DataType])

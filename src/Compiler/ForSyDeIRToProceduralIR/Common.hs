@@ -224,13 +224,13 @@ translateIRConstructor initialContext constructor = case constructor of
             let bufferSize = getTargetRate initialContext signalId
                 writeForStmt =
                   SFor
-                    (SVarDef (TData TInt) "i" (ECall "contained_tokens" [EVar $ show signalId]))
+                    (SVarDef (TData TInt) "i" (ECall (buffer_name ++ "_contained") [EVar $ show signalId]))
                     (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                     (SExpr (EUnOp Increment (EVar "i")))
                     ( SScope
                         ( [ SExpr
                               ( ECall
-                                  "write_token"
+                                  (buffer_name ++ "_write")
                                   [ EVar $ show signalId,
                                     EArrayAccess
                                       (EVar ("input_" ++ show signalId))
