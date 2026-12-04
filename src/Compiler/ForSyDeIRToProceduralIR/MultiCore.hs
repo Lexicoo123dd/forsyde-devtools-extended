@@ -1,11 +1,12 @@
 module Compiler.ForSyDeIRToProceduralIR.MultiCore (translateMultiCoreProgram) where
 
 import ArgumentsMain (Target (..))
-import Data.List (nub)
 import Compiler.ForSyDeIR
 import Compiler.ForSyDeIRToProceduralIR.Common
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (ActorInstance, Schedule (..))
+import Compiler.Types (cTypeName)
+import Data.List (nub)
 
 translateMultiCoreProgram :: Schedule -> TranslationContext -> Target -> [IRConstructor] -> [IRFunction] -> [IRId] -> [IRId] -> IRSystem -> Program
 translateMultiCoreProgram schedule initialContext target constructors functionList inputList outputList _irSystem =
@@ -17,15 +18,30 @@ translateMultiCoreProgram schedule initialContext target constructors functionLi
       context2 = foldl' (translateIRFunctionToGlobals constructors) context1 functionList
       -- 1. Global buffer declarations: buffer_t *s_X;
       globalBufferDecls =
-        map (\(bId, _) -> GVarDeclare (TPointer (TIdent "buffer_t")) (show bId)) bufferList
+        map (\(bId, _) -> GVarDeclare (TPointer (TIdent ((cTypeName $ getSignalType context2 bId) ++ "buf_buffer"))) (show bId)) bufferList
       -- 2. Worker functions for each core
       workerFunctions =
         [ makeWorkerFunction context1 (schedMatrix !! c) c target inputList outputList
         | c <- [0 .. numCores - 1]
         ]
       -- 3. Multi-core main()
+      uniqueTypes =
+        nub
+          [ normalizeType signalType
+          | (_, IRSignal _ signalType _ _) <- lookupSignals context2,
+            signalType /= TUnknown
+          ]
+        where
+          normalizeType TBool = TInt
+          normalizeType t = t
+
+      bufferDefintions =
+        map (\t -> GMacroCall "DEFINE_BUFFER" [TIdent (cTypeName t ++ "buf"), TData t]) uniqueTypes
+      actorFunctions =
+        nub $ map (\(rates, name, types) -> GMacroCall ("DEFINE_ACTOR_" ++ rates) ([TIdent name] ++ types)) (actorNames context2)
+
       mainFunc = makeMultiCoreMain context1 schedule bufferList target numCores
-   in Prog (globalBufferDecls ++ reverse (initFunctions context2) ++ workerFunctions ++ [mainFunc] ++ reverse (functions context2))
+   in Prog (bufferDefintions ++ actorFunctions ++ globalBufferDecls ++ reverse (initFunctions context2) ++ workerFunctions ++ [mainFunc] ++ reverse (functions context2))
 
 makeWorkerFunction :: TranslationContext -> [ActorInstance] -> Int -> Target -> [IRId] -> [IRId] -> Global
 makeWorkerFunction context coreFirings coreIdx target inputList outputList =
@@ -48,7 +64,7 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
               Nothing -> False
           ]
       inputVarDefs = map (\s -> SVarDef (TData TInt) ("i_" ++ show s) (ELit (LInt 0))) coreInputs
-      outputVarDecls = map (\s -> SVarDecl TToken ("output_" ++ show s)) coreOutputs
+      outputVarDecls = map (\s -> SVarDecl (TData (getSignalType context s)) ("output_" ++ show s)) coreOutputs
       resetInputStmts = map (\s -> SVarAssign ("i_" ++ show s) (ELit (LInt 0))) coreInputs
       firingStmts =
         concatMap
@@ -80,9 +96,11 @@ makeMultiCoreMain context schedule bufferList target numCores =
       allocBufferStmt (bId, bSize) =
         let kind = determineBufferKind schedule
             allocFn = case kind of
-              BufferNonBlocking -> "buffer_nonblocking_new"
-              BufferBlocking -> "buffer_blocking_new"
-         in SAssign (EVar (show bId)) (ECall allocFn [ELit (LInt bSize)])
+              BufferNonBlocking -> "nonblocking"
+              BufferBlocking -> "blocking"
+            buffer_type = getSignalType context bId
+            buffer_name = (cTypeName buffer_type) ++ "buf_"
+         in SAssign (EVar (show bId)) (ECall (buffer_name ++ allocFn ++ "_new") [ELit (LInt bSize)])
       allocStmts = map allocBufferStmt bufferList
       delayStmts = reverse $ initDelay context
 
@@ -116,7 +134,7 @@ makeMultiCoreMain context schedule bufferList target numCores =
               runCore0 = SExpr (ECall "run_core_0" [])
            in benchStartStmts ++ [launchCore1, runCore0] ++ benchEndStmts
 
-      freeStmts = map (\(bId, _) -> SExpr (ECall "buffer_free" [EVar (show bId)])) bufferList
+      freeStmts = map (\(bId, _) -> SExpr (ECall ((cTypeName $ getSignalType context bId) ++ "buf_free") [EVar (show bId)])) bufferList
       retStmt = SReturn (Just (ELit (LInt 0)))
 
       mainBody = SScope ([initStmt] ++ allocStmts ++ delayStmts ++ threadStmts ++ freeStmts ++ [retStmt])
