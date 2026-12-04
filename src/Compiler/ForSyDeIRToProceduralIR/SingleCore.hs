@@ -5,6 +5,7 @@ import Compiler.ForSyDeIR
 import Compiler.ForSyDeIRToProceduralIR.Common
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
+import Compiler.Types (cTypeName)
 import Data.List (nub)
 
 translateSingleCoreProgram :: Schedule -> TranslationContext -> IRSystem -> Program
@@ -29,15 +30,18 @@ translateBuffer :: Schedule -> TranslationContext -> (IRId, Int) -> TranslationC
 translateBuffer schedule initialContext (bufferId, bufferSize) =
   let kind = determineBufferKind schedule
       allocFunc = case kind of
-        BufferNonBlocking -> "buffer_nonblocking_new"
-        BufferBlocking -> "buffer_blocking_new"
-      initStmt = SVarDef (TPointer (TIdent "buffer_t")) (show bufferId) (ECall allocFunc [ELit (LInt bufferSize)])
-      freeStmt = SExpr (ECall "buffer_free" [EVar $ show bufferId])
+        BufferNonBlocking -> "nonblocking"
+        BufferBlocking -> "blocking"
+      buffer_type = getSignalType initialContext bufferId
+      buffer_name = (cTypeName buffer_type) ++ "buf_"
+
+      initStmt = SVarDef (TPointer (TIdent (buffer_name ++ "buffer"))) (show bufferId) (ECall (buffer_name ++ allocFunc ++ "_new") [ELit (LInt bufferSize)])
+      freeStmt = SExpr (ECall (buffer_name ++ "free") [EVar $ show bufferId])
    in if (elem bufferId (systemInputs initialContext))
         then case (inputType initialContext) of
           -- If stdin is used, then need to define input handling arrays
           StdIn ->
-            let ioTokenStmt = SArrayDecl TToken ("input_" ++ show bufferId) [ELit (LInt bufferSize)]
+            let ioTokenStmt = SArrayDecl (TData buffer_type) ("input_" ++ show bufferId) [ELit (LInt bufferSize)]
              in initialContext {ioTokens = ioTokenStmt : ioTokens initialContext, initBuffers = initStmt : initBuffers initialContext, freeBuffers = freeStmt : freeBuffers initialContext}
           -- If input is predefined, then do not create "input_" arrays.
           -- But you still need to create the "s_" buffers for those signals
@@ -46,7 +50,7 @@ translateBuffer schedule initialContext (bufferId, bufferSize) =
         else
           if (elem bufferId (systemOutputs initialContext))
             then
-              let ioTokenStmt = SVarDecl TToken ("output_" ++ show bufferId)
+              let ioTokenStmt = SVarDecl (TData buffer_type) ("output_" ++ show bufferId)
                in initialContext {ioTokens = ioTokenStmt : ioTokens initialContext, initBuffers = initStmt : initBuffers initialContext, freeBuffers = freeStmt : freeBuffers initialContext}
             else
               initialContext {initBuffers = initStmt : initBuffers initialContext, freeBuffers = freeStmt : freeBuffers initialContext}
