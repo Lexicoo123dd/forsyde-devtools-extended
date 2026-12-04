@@ -16,9 +16,22 @@ translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outpu
       context2 = foldl' (translateBuffer schedule) context1 bufferList
       context3 = foldl' (translateIRFunctionToGlobals constructors) context2 functionList
       main = translateContextToMain context3 scheduleList
+
+      uniqueTypes =
+        nub
+          [ normalizeType signalType
+          | (_, IRSignal _ signalType _ _) <- lookupSignals context3,
+            signalType /= TUnknown
+          ]
+        where
+          normalizeType TBool = TInt
+          normalizeType t = t
+
+      bufferDefintions =
+        map (\t -> GMacroCall "DEFINE_BUFFER" [TIdent (cTypeName t ++ "buf"), TData t]) uniqueTypes
       actorFunctions =
         nub $ map (\(rates, name, types) -> GMacroCall ("DEFINE_ACTOR_" ++ rates) ([TIdent name] ++ types)) (actorNames context3)
-   in Prog (actorFunctions ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
+   in Prog (bufferDefintions ++ actorFunctions ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
 
 -- | Translates a component of the buffer size list provided by the SDF
 -- scheduler into an io token statment, initialisation statement, and freeing
