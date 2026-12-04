@@ -14,7 +14,6 @@ import Compiler.CoreIR (prettyCoreAlt)
 import Compiler.CoreType (translateCoreTypeToIR)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
-import Compiler.Types (cUnionField)
 import Data.List (elemIndex, nub)
 import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
@@ -239,9 +238,9 @@ translateAltList context alts cond inputId inputIndex functionContentList = case
     -- translation context
     ":" ->
       let variableId = IRVar (ids !! 0)
-          inputType = snd (inputIds context !! inputId)
-          typeTranslation = cUnionField inputType
-          variableExpression = EMemberAccess (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex))) (typeTranslation)
+          -- inputType = snd (inputIds context !! inputId)
+          -- typeTranslation = cUnionField inputType
+          variableExpression = (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex)))
           context1 = context {functionVariables = (variableId, variableExpression) : functionVariables context}
           (context2, functionContentList1) = translateFunctionExpr context1 inputId inputIndex e
        in translateAltList context2 altsTail cond inputId inputIndex functionContentList1
@@ -412,10 +411,9 @@ translateFunctionContent context contentList =
     -- list of expressions into a list of statements. Each statement in the list
     -- represents an array assign of the output at an incrementing index equal
     -- to an expression.
-    stackToScope :: [Statement] -> ((String, DataType), [Expression]) -> [Statement]
-    stackToScope acc ((outputSignalId, outputSignalType), exprList) =
-      let typeTranslation = cUnionField outputSignalType
-          outputStmts = map (\(idx, expr) -> SArrayAssign outputSignalId (ELit (LInt idx)) (Just typeTranslation) expr) (zip [0 ..] exprList)
+    stackToScope :: [Statement] -> ((String, _type), [Expression]) -> [Statement]
+    stackToScope acc ((outputSignal, _outputSignalType), exprList) =
+      let outputStmts = map (\(idx, expr) -> SArrayAssign outputSignal (ELit (LInt idx)) Nothing expr) (zip [0 ..] exprList)
        in (acc ++ outputStmts)
 
 -- Merges together two lists of FunctionContent, keeping the larger count of the two.

@@ -14,7 +14,7 @@ import Compiler.CoreIRToProceduralIR (translateIRFunction)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..))
-import Compiler.Types (cFormatSpecifier, cTypeName, cUnionField, literalFormatSpecifier, translateLiteral)
+import Compiler.Types (cFormatSpecifier, cTypeName, literalFormatSpecifier, translateLiteral)
 import GHC (DynFlags)
 
 -- | The `TranslationContext` is a data type which is used to pass around
@@ -113,6 +113,8 @@ translateIRConstructor initialContext constructor = case constructor of
      in case maybeBufferId of
           Just bufferId ->
             let foldDelayTokens :: [Statement] -> DataLiteral -> [Statement]
+                buffer_type = getSignalType initialContext bufferId
+                buffer_name = (cTypeName buffer_type) ++ "buf_"
                 foldDelayTokens acc token =
                   let stmt =
                         if elem bufferId (systemOutputs initialContext)
@@ -120,15 +122,9 @@ translateIRConstructor initialContext constructor = case constructor of
                           else
                             SExpr
                               ( ECall
-                                  "write_token"
+                                  (buffer_name ++ "write")
                                   [ EVar $ show bufferId,
-                                    EVar
-                                      ( "(token){."
-                                          ++ cUnionField (getSignalType initialContext outputSignal)
-                                          ++ " = "
-                                          ++ translateLiteral token
-                                          ++ "}"
-                                      )
+                                    EVar (translateLiteral token)
                                   ]
                               )
                    in (stmt : acc)
@@ -210,10 +206,7 @@ translateIRConstructor initialContext constructor = case constructor of
                                 "scanf"
                                 [ EString (cFormatSpecifier (getSignalType initialContext signalId)),
                                   EReference
-                                    ( EMemberAccess
-                                        (EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i"))
-                                        (cUnionField (getSignalType initialContext signalId))
-                                    )
+                                    ((EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i")))
                                 ]
                             )
                         ]
@@ -267,7 +260,7 @@ translateIRConstructor initialContext constructor = case constructor of
                   scopeStmt =
                     SScope
                       [ SExpr (ECall (buffer_name ++ "_read") [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
-                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId ++ "." ++ (cUnionField (getSignalType initialContext signalId)))])
+                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)])
                       ]
                   forStmt =
                     SFor
