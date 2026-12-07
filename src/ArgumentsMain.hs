@@ -1,24 +1,25 @@
+-- | Defines the command-line arguments and parsing logic for ForSyDe DevTools.
 module ArgumentsMain where
 
 import Data.Char (toLower)
 import Options.Applicative
 import System.FilePath (takeExtension)
 
--- Which file to use for input
+-- | Represents an input source.
 data Input
   = InputFile FilePath
 
--- Output, can either be a file or stdout
+-- | Represents an output destination, either a file or stdout.
 data Output
   = OutputFile (Maybe FilePath, HasExtension)
   | StdOut
 
+-- | Specifies whether an output file has a file extension.
 data HasExtension
   = WithFileExtension
   | NoFileExtension
 
--- Stubbed out this type for now, will probably not implement
--- reading separate input formats
+-- | Specifies the supported input formats.
 data InputFormat
   = InputForSyDe
   | InputCore
@@ -26,6 +27,7 @@ data InputFormat
   | InputForSyDeIRJSON
   | InputProceduralIR
 
+-- | Specifies the supported output formats.
 data OutputFormat
   = OutputC
   | OutputCore
@@ -35,29 +37,34 @@ data OutputFormat
   | OutputSchedule
   | OutputForSyDeIO
 
+-- | Specifies the target platform for generated code.
 data Target
   = PC
   | PICO2
 
+-- | Specifies the source of input tokens for SDF models.
 data InputType
   = StdIn
   | Predefined
   deriving (Eq)
 
+-- | Specifies how many times the input data should be processed.
 data Runs
   = Limited Int
   | Perpetual
 
+-- | Specifies the scheduling strategy to use.
 data StrategyType
   = StrategyGreedy
   | StrategyHuLevel
 
+-- | Represents the complete set of command-line arguments.
 data Arguments = Arguments
   { -- Files
     input :: Input,
     output :: Output,
     -- Formats
-    output_format :: OutputFormat,
+    outputFormat :: OutputFormat,
     -- Target
     target :: Target,
     -- Input Format (whether to get SDF Input from scanf or predetermined file)
@@ -65,7 +72,6 @@ data Arguments = Arguments
     runs :: Runs,
     -- Path to the package DB containing ForSyDe Shallow
     forSyDePath :: Maybe FilePath,
-
     -- Scheduling strategy
     scheduleStrategy :: StrategyType,
     numCores :: Int,

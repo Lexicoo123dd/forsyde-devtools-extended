@@ -1,4 +1,7 @@
--- | Procedural intermediate representation used by the ForSyDe compiler.
+-- | Procedural intermediate representation for a subset of C.
+-- Provides data types for representing supported C types,
+-- expressions, operators and other constructs that can later
+-- be pretty-printed as C code.
 --
 -- Primitive data types and literal values are defined centrally in
 -- "Compiler.Types". This module only defines the procedural/C-oriented
@@ -30,6 +33,7 @@ import Compiler.Types (DataLiteral (..), DataType (..), prettyDataType)
 import Data.List (intercalate)
 import Text.Printf (printf)
 
+-- | C storage classes supported by the procedural IR
 data StorageClass
   = Auto
   | Register
@@ -37,11 +41,13 @@ data StorageClass
   | Extern
   | TypeDefinition
 
+-- | C type qualifiers supported by the procedural IR
 data TypeQualifier
   = Const
   | Restrict
   | Volatile
 
+-- | Unary operators supported by the procedural IR
 data UnaryOperator
   = Negate -- -rhs
   | LogicalNot -- !rhs
@@ -49,6 +55,7 @@ data UnaryOperator
   | Decrement -- --rhs
   deriving (Show)
 
+-- | Binary and assignment operators supported by the procedural IR
 data BinaryOperator
   = Plus -- lhs + rhs
   | Minus -- lhs - rhs
@@ -82,14 +89,7 @@ data Type
   | TFunctionPointer Type [Type] -- int (*pointer)(int, int)
   | TQualifiedType [TypeQualifier] Type
 
--- | Convenient IR aliases for the canonical primitive data types.
--- tInt, tBool, tFloat, tChar :: Type
--- tInt = TData TInt
--- tBool = TData TBool
--- tFloat = TData TFloat
--- tChar = TData TChar
-
--- Expressions
+-- | C expressions supported by the procedural IR.
 data Expression
   = EVar String
   | ELit DataLiteral
@@ -106,19 +106,6 @@ data Expression
   | EParen Expression -- (expr)
   | ECast DataType Expression
   deriving (Show)
-
--- -- Compatibility patterns backed by the shared DataLiteral type.
--- pattern EInt :: Int -> Expression
--- pattern EInt n = ELit (LInt n)
---
--- pattern EFloat :: Float -> Expression
--- pattern EFloat f = ELit (LFloat f)
---
--- pattern EBool :: Bool -> Expression
--- pattern EBool b = ELit (LBool b)
---
--- pattern EChar :: Char -> Expression
--- pattern EChar c = ELit (LChar c)
 
 -- Statements
 data Statement

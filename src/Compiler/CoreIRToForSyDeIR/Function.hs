@@ -4,12 +4,13 @@
 -- bindings. It extracts function input and output types and identifies
 -- functions referenced by process constructors.
 --
--- Should handle:
---   * Creating IRFunction representations.
---   * Splitting function types into inputs and outputs.
---   * Translating supported Core types into IR types.
---   * Extracting output types from tuples and lists.
---   * Identifying function names used by process constructors.
+-- Responsibilities include:
+--
+--     * Creating IRFunction representations.
+--     * Splitting function types into inputs and outputs.
+--     * Translating supported Core types into IR types.
+--     * Extracting output types from tuples and lists.
+--     * Identifying function names used by process constructors.
 module Compiler.CoreIRToForSyDeIR.Function (createFunction, getFunctionName) where
 
 import Compiler.CoreIRToForSyDeIR.Context
@@ -18,6 +19,14 @@ import Compiler.ForSyDeIR
 import GHC.Core
 import GHC.Plugins
 
+-- | Creates an 'IRFunction' from a GHC Core function.
+-- Extracts and translates the function's input and output types
+-- into ForSyDe-IR and adds the resulting function to the
+-- 'TranslationContext'.
+--
+-- If the function is represented by 'undefined', its implementation
+-- is omitted from the resulting 'IRFunction'.
+-- If its types cannot be translated, an empty function type is used.
 createFunction :: TranslationContext -> CoreBndr -> CoreExpr -> TranslationContext
 createFunction context binder expr =
   let (inputTypes, outputType) = splitFunctionType (varType binder)
