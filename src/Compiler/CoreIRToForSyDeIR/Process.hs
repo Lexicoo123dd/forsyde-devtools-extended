@@ -5,12 +5,13 @@
 -- actors and delays, and creates their corresponding ForSyDe IR
 -- representations. It also records their input and output rates.
 --
--- Should handle:
---   * Identifying supported process constructors.
---   * Translating actor and delay constructors.
---   * Extracting process constructor rates and literals.
---   * Determining actor types and their input/output configuration.
---   * Registering process constructors in the TranslationContext.
+-- Responsibilities include:
+--
+--     * Identifying supported process constructors.
+--     * Translating actor and delay constructors.
+--     * Extracting process constructor rates and literals.
+--     * Determining actor types and their input/output configuration.
+--     * Registering process constructors in the TranslationContext.
 --
 -- Should not handle the creation or resolution of signal connections.
 module Compiler.CoreIRToForSyDeIR.Process (translateCoreExpr) where
@@ -37,7 +38,7 @@ translateCoreExpr context' binder expr' =
         _ -> (context', expr1)
       expr = maybe expr' id (stripApps n expr2)
    in case expr of
-        -- ForSyDe-Shallow SDF
+        -- \| ForSyDe-Shallow SDF
         App (App (Var i) _) _
           | IRVar i == IRString "delaySDF" -> pure $ createDelaySDF context binder expr
         App (App (App (App (App (Var i) _) _) _) _) _
@@ -63,7 +64,7 @@ translateCoreExpr context' binder expr' =
           | IRVar i == IRString "actor43SDF" -> createActorSDF context Actor43 binder expr
         App (App (App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _) _) _
           | IRVar i == IRString "actor44SDF" -> createActorSDF context Actor44 binder expr
-        -- ForSyDe-Atom SDF
+        -- \| ForSyDe-Atom SDF
         App (App (Var i) _) _
           | IRVar i == IRString "delay" -> pure $ createDelaySDF context binder expr
         App (App (App (Var i) _) _) _
@@ -93,6 +94,9 @@ translateCoreExpr context' binder expr' =
 
 --- HELPERS ---
 
+-- | Creates an 'IRDelay' signal from a GHC Core expression.
+-- Extracts the delay tokens and registers the corresponding
+-- input and output rates in the 'TranslationContext'.
 createDelaySDF :: TranslationContext -> CoreBndr -> CoreExpr -> TranslationContext
 createDelaySDF context binder expr =
   let tokens = (getLits expr [])
@@ -101,6 +105,10 @@ createDelaySDF context binder expr =
       newActorsList = (delayId, ([1], [1])) : (pcRates context)
    in context {constructors = (delayId, newDelay) : (constructors context), pcRates = newActorsList}
 
+-- | Creates an 'IRActor' from a GHC Core expression.
+-- Extracts the actor's function name and input/output rates,
+-- and registers the actor in the 'TranslationContext'.
+-- Returns an error if no function can be identified.
 createActorSDF :: TranslationContext -> ActorType -> CoreBndr -> CoreExpr -> Either String TranslationContext
 createActorSDF initialContext actorType binder expr =
   let lits = getRates expr

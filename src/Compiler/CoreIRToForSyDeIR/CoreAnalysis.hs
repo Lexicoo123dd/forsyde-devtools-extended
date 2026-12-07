@@ -5,11 +5,12 @@
 -- in Core expressions and extracting information needed by the
 -- translation modules.
 --
--- Should handle:
---   * Identifying process applications and their arguments.
---   * Analysing case alternatives and identifying output indices.
---   * Stripping lambdas and applications from Core expressions.
---   * Extracting literals and rates from Core expressions.
+-- Responsibilities include:
+--
+--     * Identifying process applications and their arguments.
+--     * Analysing case alternatives and identifying output indices.
+--     * Stripping lambdas and applications from Core expressions.
+--     * Extracting literals and rates from Core expressions.
 --
 -- Should not construct ForSyDe IR objects or update the TranslationContext.
 module Compiler.CoreIRToForSyDeIR.CoreAnalysis where

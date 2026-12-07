@@ -6,12 +6,13 @@
 -- process constructors. It also resolves temporary signal sources
 -- once all system bindings have been identified.
 --
--- Should handle:
---   * Creating signals between process constructors.
---   * Identifying the source of a signal.
---   * Updating process constructor input connections.
---   * Updating process constructor output connections.
---   * Resolving temporary signal sources using binder information.
+-- Responsibilities include:
+--
+--     * Creating signals between process constructors.
+--     * Identifying the source of a signal.
+--     * Updating process constructor input connections.
+--     * Updating process constructor output connections.
+--     * Resolving temporary signal sources using binder information.
 module Compiler.CoreIRToForSyDeIR.Signal (createSignalsFromArguments, updateConstructorsAndSignals, getSourceFromArgument) where
 
 import Compiler.CoreIRToForSyDeIR.Context
@@ -89,11 +90,19 @@ updateConstructorsOutputs initialContext signalId pcId index =
              in pure (currentPcId, newConstructor)
         else pure (currentPcId, currentConstructor)
 
--- | Updates all the signals within `TranslationContext` which are temporarily
--- using a binder as the signal source. Replaces them with their associated
--- process constructor based on the binders accumulated within the
--- `TranslationContext`. Also updates the outputs of the associated process
--- constructors. Since if its a source of to signal the signal is an output.
+-- | Resolves signal sources and updates process constructors and signals
+-- within the 'TranslationContext'.
+--
+-- Signals that temporarily use a binder as their source are updated to
+-- reference the associated process constructor. Their source rates are
+-- also resolved using the output rates of that constructor. The
+-- corresponding process constructor outputs are updated accordingly.
+--
+-- Signal types are then determined from the input and output types of
+-- the functions associated with their connected actors. Signals whose
+-- types cannot be determined are assigned 'TUnknown'.
+--
+-- Finally, validates the delay signals in the updated context.
 updateConstructorsAndSignals :: TranslationContext -> Either String TranslationContext
 updateConstructorsAndSignals initialContext = do
   let initialSignals = map snd (signals initialContext)
