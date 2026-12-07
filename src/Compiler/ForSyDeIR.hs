@@ -2,15 +2,16 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+-- | Defines the ForSyDe intermediate representation (IR), used to
+-- represent systems as process constructors, signals and functions.
+-- Also provides functionality for converting the IR into readable
+-- text and JSON representations.
 module Compiler.ForSyDeIR
   ( ActorType (..),
     IRConstructor (..),
     IRSignal (..),
     IRFunction (..),
     IRSystem (..),
-    prettyIRSignal,
-    prettyIRConstructor,
-    prettyIRFunction,
     prettyIRSystem,
     prettyIRJSON,
     IRId (..),
@@ -42,12 +43,14 @@ import Text.Printf (printf)
 
 -- ForSyDe IR data types
 
+-- | Identifies actors and signals within the ForSyDe IR.
 data IRId
   = IRVar Var
   | IRString String
   | Empty
   deriving (Ord)
 
+-- | Converts a supported GHC Core literal into a ForSyDe IR data literal.
 coreLiteralToIR :: Literal -> Maybe DataLiteral
 coreLiteralToIR lit =
   case lit of
@@ -86,6 +89,7 @@ prettyIRId = show . show
 
 type IRSpan = (String, Int, Int, Int, Int)
 
+-- | Extracts the source location associated with an IR identifier, if available.
 irIdToSpan :: IRId -> Maybe IRSpan
 irIdToSpan v =
   irVarToVar v
@@ -118,6 +122,7 @@ prettyIRSpan (file, startline, startcol, stopline, stopcol)
   | otherwise =
       printf "IRSpan(\"%s\", (%d-%d):(%d-%d))" file startline stopline startcol stopcol
 
+-- | Supported actor types, describing the number of inputs and outputs.
 data ActorType
   = Actor11
   | Actor12
@@ -137,20 +142,28 @@ data ActorType
   | Actor44
   deriving (Show)
 
--- IRDelay(delayId, tokens, (inputSignal, outputSignal))
--- IRActor(actorId, actorType, functionId (inputSignals, outputSignals))
+-- | Process constructors representing either actors or delays.
 data IRConstructor
-  = IRDelay IRId [DataLiteral] (IRId, IRId)
-  | IRActor IRId ActorType IRId ([IRId], [IRId])
+  = -- IRDelay(delayId, tokens, (inputSignal, outputSignal))
+    IRDelay IRId [DataLiteral] (IRId, IRId)
+  | -- IRActor(actorId, actorType, functionId (inputSignals, outputSignals))
+    IRActor IRId ActorType IRId ([IRId], [IRId])
 
--- IRSignal(signalId (sourceId, sourceRate) (targetId, targetRate))
-data IRSignal = IRSignal IRId DataType (IRId, Int) (IRId, Int) deriving (Show)
+-- | Represents a signal connecting two processes, including its
+-- data type and production and consumption rates.
+data IRSignal -- IRSignal(signalId (sourceId, sourceRate) (targetId, targetRate))
+  = IRSignal IRId DataType (IRId, Int) (IRId, Int)
+  deriving (Show)
 
--- IRFunction(functionId, maybe function)
-data IRFunction = IRFunction IRId (Maybe CoreExpr) ([DataType], [DataType])
+-- | Represents a function associated with an actor, including its
+-- implementation and input and output types.
+data IRFunction -- IRFunction(functionId, maybe function)
+  = IRFunction IRId (Maybe CoreExpr) ([DataType], [DataType])
 
--- IRSystem((globalInputs, globalOutputs), constructors, signals, functions)
-data IRSystem = IRSystem ([IRId], [IRId]) [IRConstructor] [IRSignal] [IRFunction]
+-- | Represents a complete ForSyDe system, including its global
+-- inputs and outputs, process constructors, signals and functions.
+data IRSystem -- IRSystem((globalInputs, globalOutputs), constructors, signals, functions)
+  = IRSystem ([IRId], [IRId]) [IRConstructor] [IRSignal] [IRFunction]
 
 -- ForSyDe IR pretty printing functions
 
@@ -200,6 +213,7 @@ prettyIRFunction dflags (IRFunction functionId function functionType) =
 prettyFunction :: DynFlags -> CoreExpr -> String
 prettyFunction dflags function = printf "\n%s" (indent 2 (prettyCoreExpr dflags function))
 
+-- | Converts a complete IR system into a readable string representation.
 prettyIRSystem :: DynFlags -> IRSystem -> String
 prettyIRSystem dflags (IRSystem (inputs, outputs) constructors signals functions) =
   printf
@@ -276,6 +290,7 @@ instance ToJSON IRSystem where
             ]
       ]
 
+-- | Converts a value with a ToJSON instance into a formatted JSON string.
 prettyIRJSON :: (ToJSON a) => a -> String
 prettyIRJSON v =
   TLB.singleton '\n'

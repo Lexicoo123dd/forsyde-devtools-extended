@@ -1,4 +1,7 @@
--- | Procedural intermediate representation used by the ForSyDe compiler.
+-- | Procedural intermediate representation for a subset of C.
+-- Provides data types for representing supported C types,
+-- expressions, operators and other constructs that can later
+-- be pretty-printed as C code.
 --
 -- Primitive data types and literal values are defined centrally in
 -- "Compiler.Types". This module only defines the procedural/C-oriented
@@ -30,6 +33,7 @@ import Compiler.Types (DataLiteral (..), DataType (..), prettyDataType, rounding
 import Data.List (intercalate)
 import Text.Printf (printf)
 
+-- | C storage classes supported by the procedural IR
 data StorageClass
   = Auto
   | Register
@@ -38,12 +42,14 @@ data StorageClass
   | TypeDefinition
   deriving (Eq)
 
+-- | C type qualifiers supported by the procedural IR
 data TypeQualifier
   = Const
   | Restrict
   | Volatile
   deriving (Eq)
 
+-- | Unary operators supported by the procedural IR
 data UnaryOperator
   = Negate -- -rhs
   | LogicalNot -- !rhs
@@ -51,6 +57,7 @@ data UnaryOperator
   | Decrement -- --rhs
   deriving (Show, Eq)
 
+-- | Binary and assignment operators supported by the procedural IR
 data BinaryOperator
   = Plus -- lhs + rhs
   | Minus -- lhs - rhs
@@ -85,7 +92,7 @@ data Type
   | TQualifiedType [TypeQualifier] Type
   deriving (Eq)
 
--- Expressions
+-- | C expressions supported by the procedural IR.
 data Expression
   = EVar String
   | ELit DataLiteral
