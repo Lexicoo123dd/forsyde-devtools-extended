@@ -72,9 +72,7 @@ Procedural IR does not contain information about the associativity and precedenc
 -- Types
 data Type
   = TVoid
-  | TInt
-  | TFloat
-  | TChar
+  | TData DataType
   | TIdent String
   | TPointer Type -- int *pointer
   | TReference Type -- int &pointer
@@ -84,7 +82,7 @@ data Type
 
 C types supported by Procedural IR include:
 
-* Primitive types (`int`, `char`,  `float`, `void`)
+* Primitive types (`TData`,`void`), Is just the type defintion from the type file. 
 * Struct types (`struct Type`)
 * Pointers and references (`Type*`, `Type&`)
 * Function pointers (`ReturnType (*func)(ParamTypes)`)
@@ -96,6 +94,7 @@ C types supported by Procedural IR include:
 -- Expressions
 data Expression
   = EVar String
+  | ELit DataLiteral
   | EInt Int
   | EChar Char
   | EString String
