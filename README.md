@@ -1,9 +1,9 @@
 # ForSyDe DevTools
 The ForSyDe DevTools project provides a compiler and visualiser for [ForSyDe Shallow](https://forsyde.github.io/forsyde-shallow/), a modelling framework written in Haskell. The project was conducted as part of the course [IL2232 Embedded Systems Design Project](https://www.kth.se/student/kurser/kurs/IL2232?l=en) at KTH Royal Institute of Technology, under the supervision of Professor [Ingo Sander](https://www.kth.se/profile/ingo), who served as the project client.
 
-A pre-study related to this project was conducted as part of the [II2211 Research Methodology and Scientific Writing for Embedded Systems](https://www.kth.se/student/kurser/kurs/II2211?l=en) course, where a literature review was carried out to investigate existing approaches to developing a compiler which translates ForSyDe models. This pre-study can be found under the [docs](docs/ForSyDe-DevTools-PreStudy.pdf).
+<!-- A pre-study related to this project was conducted as part of the [II2211 Research Methodology and Scientific Writing for Embedded Systems](https://www.kth.se/student/kurser/kurs/II2211?l=en) course, where a literature review was carried out to investigate existing approaches to developing a compiler which translates ForSyDe models. This pre-study can be found under the [docs](docs/ForSyDe-DevTools-PreStudy.pdf). -->
 
-A small research report on mulitcore algorithm selection is written, `have a refernce to it here`. 
+A small research report on mulitcore algorithm selection is written, `have a refernce to it here`. *Maybe also have their old pre study?*
 
 The original algorithm for generating code from SDF (Synchronous Data Flow) models written in ForSyDe can be found in this [paper](https://www.icas.org/icas_archive/ICAS2022/data/papers/ICAS2022_0604_paper.pdf).
 

@@ -1,336 +1,578 @@
-# C Code generation using actor templates
+# C Code Generation Using Actor Templates
 
-This file will provide an overview on how to generate C code using
-actor templates and the surrounding libraries. It is loosely based
-on the file `/examples/implementation/platform_independent/main_platform_independent.c`
+This document describes how to generate C code using actor templates and the supporting libraries. It covers two execution models: single-core and multicore execution.
 
+Both implementations use the same actor templates, buffer abstractions, and actor function definitions. The main differences concern input handling, buffer initialization, scheduling, and synchronization.
 
-## Layout
+<!-- The implementation is loosely based on `/examples/implementation/platform_independent/main_platform_independent.c`. -->
 
-The general file layout will consist of the top of the file, containing
-some imports and definitions. Afterwards, the functions will be placed,
-followed by the main function.
+# 1. Common Components
 
-## Top of file
+This section describes the components shared by both execution models. These include the buffer and actor templates, target platform configuration, and actor function definitions.
 
-The top of the file should contain the following imports and declarations:
+## 1.1 File Structure
 
-```C
-typedef xxxx token;
-#define PLATFORM {platform}
-#include <stdio.h>
-#include "include/common.h"
-```
+A generated C program consists of the following main parts:
 
-where `xxxx` should be the numerical type used for `Signal` in the SDF model,
-typically `int`, `float` or `double` . Note that this will limit the whole SDF model to
-have a singular data type that the whole graph needs to use, this is because
-`actor_templates.h` relies on the `token` definition. Afterwards, the platform is
-defined via the `PLATFORM` pre-processor variable. This helps wrap platform
-abstractions later for the `include/common.h` file, which in turns also pulls
-in `include/actor_templates.h`.
+1. Header imports and macro definitions.
+2. ActorSDFXY function implementations.
+3. The `main()` function, which initializes the environment, buffers, and executes the schedule.
 
-If the `--input-type` flag is used for the compiler, and this variable is set to `predefined`,
-instead of relying on `scanf` to feed input tokens, the code should use a file called
-`input.h` defining the following variables:
+The single-core and multicore implementations share this general structure, although their imports, buffer declarations, and execution logic differ.
 
-```C
-int iteration_max = x;
-```
+## 1.2 Types and Buffers
 
-where `x` is how many hyperperiods the provided input signal contains. Furthermore, the inputs need to be defined following the naming conventions of the `input_` variables, example file
+A token refers to data transferred between actors. A token can have any supported C data type, and a system can use multiple types.
 
-```C
-int iteration_max = 4;
+Buffer implementations are generated using macros. Each data type used by the system requires a corresponding buffer definition.
 
-token input_s_in_x[4] = {1,2,3,4};
-token input_s_in_y[4] = {1,2,3,4};
-```
+For example, a system using `int` and `float` requires the following definitions:
 
-This file needs to be imported in this mode in the C code with
 ```c
-#include "input.h"
+DEFINE_BUFFER(floatbuf, float)
+DEFINE_BUFFER(intbuf, int)
 ```
 
-## Functions
+The buffer name is constructed using the data type and the `buf` suffix. The resulting buffer type is, for example, `intbuf_buffer`.
 
-After the top of the file, the functions should be placed. When used with the
-actor templates, all functions should have the signature `static void`, and as
-such should perform computation strictly on input/output `token` pointers.
+For types that do not have a direct translation from Haskell to C, an appropriate C representation must be used. For example, a Boolean value can be represented as an `int` in C.
 
-An example actor function implementation is shown below:
+The buffer macro definitions are located in:
 
-```C
+`templates/include/buffer_template`
+
+## 1.3 ActorSDF Templates
+
+Actor functions are also generated using macros. The macro defines the function signature based on the number and types of the actor's inputs and outputs.
+
+The naming convention consists of:
+
+- A name formed from the first letter of each input and output type. This follows a form of Hungarian notation and helps ensure unique function names.
+- `X`, representing the number of input ports.
+- `Y`, representing the number of output ports.
+
+For example:
+
+```c
+DEFINE_ACTOR_12(i_ii, int, int, int)
+DEFINE_ACTOR_22(fi_ii, float, int, int, int)
+```
+
+The first example defines an actor with one input and two outputs. The second defines an actor with two inputs and two outputs.
+
+The macro definitions are located in:
+
+`templates/include/actor_templates.h`
+
+## 1.4 Target Platform
+
+The target platform is specified using the `PLATFORM` preprocessor variable.
+
+```c
+#define PLATFORM PC
+```
+
+This allows platform-specific functionality to be handled through the common library. The `include/common.h` header uses this definition to include the appropriate platform abstractions and actor templates.
+
+The supported platforms include PC and PICO2. Additional platform-specific requirements are described in the multicore implementation section.
+
+## 1.5 Actor Functions
+
+Actor functions contain the actual computations performed by the actors. When using the actor templates, all actor functions should have the signature `static void`.
+
+The functions operate exclusively on input and output token pointers. They do not handle buffer operations or scheduling themselves; these responsibilities are handled by the actor templates.
+
+For example:
+
+```c
 // D = actor22SDF (2,1) (1,2) f_d where
-//  f_d [x,y] [z] = ([x + y + z], [x + y, x + y + z])
-static void f_d(token *in1, token *in2, token *out1, token *out2) {
+// f_d [x,y] [z] = ([x + y + z], [x + y, x + y + z])
+
+static void f_d(int *in1, int *in2, int *out1, int *out2) {
     out1[0] = in1[0] + in1[1] + in2[0];
     out2[0] = in1[0] + in1[1];
     out2[1] = in1[0] + in1[1] + in2[0];
 }
 ```
 
-The argument order for the function should follow the port order of the actor,
-and the tokens with lowest index number should be produced/consumed first.
+The argument order follows the port order of the actor. Tokens with the lowest index must be consumed and produced first.
 
+The actor functions are identical regardless of whether the program executes on a single core or multiple cores.
 
-## Main
-
-
-### Start
-
-Start the `main` block with:
+## 1.6 Inputs
+If the `--input-type` flag is used for the compiler, and this variable is set to `predefined`,
+instead of relying on `scanf` to feed input tokens, the code should use a file called
+`input.h` defining the following variables:
 
 ```C
+#define NUM_ITERATIONS x
+#define RATE_signalName y
+```
+
+where `x` is how many hyperperiods the provided input signal contains. Furthermore, the inputs need to be defined following the naming conventions of the `input_` variables, example file
+
+```C
+static const type input_s_in_x[NUM_ITERATIONS*RATE_signalName] = {1,2,3,4};
+static const type input_s_in_y[NUM_ITERATIONS*RATE_signalName] = {1,2,3,4};
+```
+
+This file needs to be imported in this mode in the C code with
+```c
+#include "input.h"
+```
+# 2. Single-Core Implementation
+
+The single-core implementation executes the entire actor schedule sequentially in the `main()` function.
+
+Input is received through standard input using `scanf()`, and non-blocking buffers are used to transfer tokens between actors.
+
+## 2.1 Header Imports and Definitions
+
+The beginning of a single-core program contains the platform definition, standard library imports, and buffer and actor macro definitions.
+
+For example:
+
+```c
+#define PLATFORM PC
+#include <stdio.h>
+#include "include/common.h"
+
+DEFINE_BUFFER(intbuf, int)
+DEFINE_BUFFER(floatbuf, float)
+
+DEFINE_ACTOR_22(ii_ii, int, int, int, int)
+DEFINE_ACTOR_11(i_f, int, float)
+DEFINE_ACTOR_11(f_b, float, int)
+```
+
+Each buffer and actor definition corresponds to a type or actor used in the SDF graph.
+
+## 2.2 Main Function and Initialization
+
+The `main()` function starts by initializing the environment.
+
+```c
 int main() {
+    init();
 ```
 
-### BSP
+The `init()` function is provided through `common.h` and performs the initialization required by the target platform. This means that the compiler implementation does not need to handle platform initialization directly.
 
-Afterwards, include a line that initializes the environment, typically a board support package:
+## 2.3 Input and Output Variables
 
-```C
-init()
-```
+When using standard input, temporary variables are required for reading input tokens.
 
-This line is wrapped in `common.h` and contains whatever the platform needs to initialize, so that
-the compiler implementation does not have to worry about it.
+A return variable is also declared to check whether `scanf()` successfully reads the input.
 
-### Status variables
-
-After `init()`, declare a return variable that can handle returns for `scanf`
-calls:
-
-```C
+```c
 int status;
+int input_a[2];
+float input_b[1];
+float output;
 ```
 
-in the case when input mode for `stdin` is used. If the `predefined` mode is used,
-then declare and assign an iteration variable in the following manner:
+Each input signal requires its own temporary array. The array size corresponds to the number of tokens consumed from that input during a firing.
 
-```C
-int iteration_current = 0;
+Output variables are scalar variables used to temporarily store tokens read from output buffers before printing them.
+
+## 2.4 Buffer Initialization
+
+Buffers are initialized locally inside the `main()` function.
+
+For single-core execution, non-blocking buffers are used:
+
+```c
+intbuf_buffer *s_in = intbuf_nonblocking_new(3);
+intbuf_buffer *s_out = intbuf_nonblocking_new(1);
 ```
 
-if the `--runs` flag is set to `inf`. If the `runs` flag is set to `--runs={x}` then additionally declare
+The argument specifies the buffer capacity.
 
-```C
-int run_current = 0;
-int run_max = {x};
+The buffer type must correspond to the data type of the tokens transferred through it.
+
+## 2.5 Initial Tokens
+
+Before the schedule starts executing, any initial tokens in the SDF graph must be inserted into their corresponding buffers.
+
+This is done using the appropriate buffer write function.
+
+For example:
+
+```c
+// Initial int token on buffer s_4
+intbuf_write(s_4, 0);
+
+// Initial float token on buffer s_3
+floatbuf_write(s_3, 3.2f);
 ```
 
-In `predefined` mode, a cumulative iteration variable needs to be created for every actor that
-takes inputs. This is due to the fact that an input actor can take input tokens at multiple
-occasions in the period. Declare them with the name `i_` followed by the signal name,
-for instance
+Initial tokens must be inserted before the main execution loop.
 
-```C
-int i_s_in_b = 0;
-int i_s_in_a = 0;
-```
+## 2.6 Schedule Execution
 
-for the signals `s_in_b`, `s_in_a`.
+The actor schedule is executed inside a `while` loop.
 
-### Input/Output tokens
-
-This section should be followed by a declaration of arrays for input/output tokens:
-
-- The output tokens should be scalar, of type `token`, since the for-loop will iterate
-and read a token into this scalar each iteration of the loop. This means that one
-`output` variable can be created regardless of how many outputs the graph features.
-
-- The input tokens should be of type `token *`, and a unique array needs to be created
-for every input in the graph. The input arrays should **only** be declared in `stdin` input mode,
-and should be ommitted in the `predefined` mode since they are already defined in the `input.h` file.
-
-Example:
-
-```C
-// Temporary tokens for print/scan functions for input and output
-token input_a[2];
-token input_b[1];
-token output;
-```
-
-where `input_a` for actor a requires 2 tokens per firing and `input_b` for actor b requires 1 token
-per firing.
-
-### Buffers
-
-Declare all of the local non-blocking buffers, example:
-
-```C
-buffer_nonblocking *s_1 = buffer_nonblocking_new(x);
-```
-
-### Initial tokens
-
-Before the main while-loop starts for the schedules, place any initial tokens
-in this portion of the code. Place initial tokens using `write_token()` function
-for non-blocking buffers. Example:
-
-```
-write_token(s_4, 0);
-```
-
-to put initial token `0` on buffer `s_4`.
-
-
-### While loop
-
-
-#### Start
-
-The while loop should have the form:
-
-```C
-while(1) {
-```
-
-#### Input
-
-The start of the while loop should be followed by input processing. In order
-to process input tokens in the `stdin` input mode, the `scanf` function should be
-used to read all tokens.
-
-Each input in the SDF model should have a translation block consisting of the
-following 3 steps:
-
-1. Read the input tokens with `scanf`, and store the return value in `ret`
-2. Check if the return value `ret` is less than 1
-3. Write the tokens into the corresponding buffer
-
-Example:
-
-```C
-for (i = 0; i < 2; i++) {
-    ret = scanf("%d", &input_a[i]);
+```c
+while (1) {
+    // Input processing
+    // Actor schedule
+    // Output processing
 }
-if (ret < 1) {
+```
+
+The loop continues until input is exhausted or another termination condition is reached.
+
+### 2.6.1 Input Processing
+
+At the beginning of each iteration, input tokens are read from standard input using `scanf()`.
+
+Each input signal has a corresponding input-processing block consisting of three steps:
+
+1. Read the required tokens using `scanf()`.
+2. Check whether the read operation was successful.
+3. Write the tokens into the corresponding input buffer.
+
+For example, if an actor consumes two integer tokens:
+
+```c
+for (int i = 0; i < 2; i++) {
+    status = scanf("%d", &input_a[i]);
+}
+
+if (status < 1) {
     break;
 }
-for(i = 0; i < 2; i++) {
-    write_token(s_in_a, input_a[i]);
+
+for (int i = 0; i < 2; i++) {
+    intbuf_write(s_in_a, input_a[i]);
 }
 ```
 
-where `%d` needs to be replaced in case another data type than decimal is read.
-The upper bound on the for-loop for (1.) needs to consider how many tokens this
-input needs every firing.
+The format specifier must match the input data type. For example, `%d` is used for integers.
 
-For (2.), only the final `scanf` return value is checked for that particular
-input, which will break out of the main while-loop. Afterwards for (3.), a
-for-loop is used to run `write_token()` to write the input tokens to their
-corresponding buffers. All `for` and `if` scopes shall be enclosed with curly
-braces.
+The upper bound of the reading loop corresponds to the number of tokens required by the input during that firing.
 
-In the case when `predetermined` input is used, a modified version of step (3.) is
-used. The signal input will contain strided data for each full period of the
-schedule, so the `write_token` needs to subindex within a period. This is done with
-for example:
+The return value from the final `scanf()` call is checked. If it is less than one, the main loop terminates.
 
-```C
-for(i = 0; i < 2; i++) {
-    write_token(s_in_a, input_s_in_a[iteration_current * 4 + i_s_in_a]);
+All `for` and `if` scopes must be enclosed in curly braces.
+
+### 2.6.2 Actor Scheduling
+
+After all input tokens have been read and written to their respective buffers, the actor schedule is executed.
+
+Actors are called using the generated `actorXYSDF()` functions.
+
+For example:
+
+```c
+// type(a_1)=int, type(a_4)=float, type(a_3)=float
+if_f_actor21SDF(2, 1, 1, a_1, a_4, a_3, f_c);
+```
+
+The arguments specify the consumption rates, production rates, input buffers, output buffers, and actor function.
+
+For an `actorXYSDF` function, the arguments are organized as follows:
+
+- First X arguments: token consumption rates for the input ports.
+- Next Y arguments: token production rates for the output ports.
+- Next X arguments: input buffer pointers.
+- Next Y arguments: output buffer pointers.
+- Last argument: function pointer to the actor computation.
+
+The actor template handles token consumption, execution of the actor function, and production of output tokens.
+
+### 2.6.3 Output Processing
+
+After the schedule has executed, output tokens are read from the output buffers and printed.
+
+For example:
+
+```c
+for (int i = 0; i < 2; i++) {
+    intbuf_read(s_out, &output);
+    printf("%d ", output);
+}
+
+printf("\n");
+```
+
+The output buffer is read using the appropriate buffer read function. The token is stored in a temporary variable and printed using a format specifier matching its data type.
+
+A newline is printed after all output tokens for the current schedule iteration have been processed.
+
+## 2.7 Cleanup
+
+After the execution loop terminates, all allocated buffers must be freed.
+
+For example:
+
+```c
+intbuf_free(s_in_a);
+intbuf_free(s_out);
+```
+
+The appropriate free function must be called for every buffer that was initialized.
+
+Finally, the program returns:
+
+```c
+return 0;
+```
+
+# 3. Multicore Implementation
+
+The multicore implementation distributes the actor schedule across multiple cores. Instead of executing the entire schedule sequentially in `main()`, each core executes its assigned actors in a separate function.
+
+The cores communicate through shared buffers. Blocking buffers are used to synchronize token production and consumption between the cores.
+
+Unlike the single-core implementation, multicore execution currently only supports predefined input. Reading input through standard input using `scanf()` is not supported.
+
+## 3.1 Header Imports and Definitions
+
+The multicore implementation requires additional imports for parallel execution and predefined input.
+
+For PC, the imports are:
+
+```c
+#define PLATFORM PC
+#include <pthread.h>
+#include "include/common.h"
+#include <stdio.h>
+#include "input.h"
+```
+
+For PICO2, the imports are:
+
+```c
+#define PLATFORM PICO2
+#include "pico/multicore.h"
+#include "include/common.h"
+#include <stdio.h>
+#include "input.h"
+```
+
+The `pthread.h` header is used for thread management on PC, while PICO2 uses its multicore library.
+
+The `input.h` header provides the predefined input data.
+
+The buffer and actor macro definitions are the same as in the single-core implementation.
+
+## 3.2 Global Buffer Declarations
+
+In the multicore implementation, buffers are declared as global variables rather than locally inside `main()`.
+
+This allows all core functions to access the same buffers without passing them as function arguments.
+
+For example:
+
+```c
+intbuf_buffer *s_in;
+intbuf_buffer *s_out;
+intbuf_buffer *s_3;
+
+floatbuf_buffer *s_4;
+```
+
+The buffers are initialized later in `main()`.
+
+Global buffer declarations simplify communication between core functions because each core can directly access the buffers it requires.
+
+## 3.3 Predefined Input
+Multicore execution only uses predefined input from `input.h`.
+
+The input values must be provided in static arrays. Input through standard input using `scanf()` is currently not supported.
+
+The input data is accessed directly by the core responsible for handling that input.
+
+## 3.4 Buffer Initialization
+
+All buffers are initialized in `main()`, but their declarations remain at the global scope.
+
+Multicore execution requires blocking buffers.
+
+For example:
+
+```c
+int main() {
+    init();
+
+    s_in = intbuf_blocking_new(3);
+    s_out = intbuf_blocking_new(1);
+}
+```
+
+Blocking buffers are necessary because actors may execute concurrently on different cores.
+
+If an actor attempts to read from an empty buffer, it waits until the required tokens have been produced. Similarly, writing to a full buffer waits until space becomes available. The blocking mechanism is called `spsc queue` (single producer single consumer)
+
+This provides synchronization between the cores through their shared buffers.
+
+## 3.5 Initial Tokens
+
+Initial tokens are inserted into buffers before the core functions start executing.
+
+The procedure is the same as in the single-core implementation, using the corresponding buffer write functions.
+
+For example:
+
+```c
+intbuf_write(s_1, 0);
+```
+
+The initial tokens must be available before the threads or cores begin executing their assigned schedules.
+
+## 3.6 Core Functions
+
+The actor schedule is divided between core functions.
+
+Each core function executes the actors assigned to that core. The functions run concurrently, and communication between them takes place through the shared buffers.
+
+For example, a program using two cores may define:
+
+```c
+void *run_core_0(void *arg) {
+    // Actors assigned to core 0
+    return NULL;
+}
+
+void *run_core_1(void *arg) {
+    // Actors assigned to core 1
+    return NULL;
+}
+```
+
+The core functions contain the actor calls belonging to their respective schedules.
+
+### 3.6.1 Input Handling
+
+The core responsible for reading input accesses the predefined arrays from `input.h`.
+
+Input arrays may contain multiple tokens for each hyperperiod. To access the correct token, the current iteration and the token position within that iteration are used.
+
+For example:
+
+```c
+int i_s_in_a = 0;
+
+for (int i = 0; i < intbuf_contained(s_in); i++) {
+    intbuf_write(
+        s_in_a,
+        input_s_in_a[iteration_current * RATE_s_in_a + i_s_in_a]
+    );
+
     i_s_in_a = i_s_in_a + 1;
 }
 ```
 
-since each period contains 4 tokens of data, where only 2 tokens are consumed each firing.
+Here:
 
-#### Schedule
+- `iteration_current` identifies the current hyperperiod.
+- `RATE_s_in_a` represents the number of tokens associated with the input signal in one hyperperiod.
+- `i_s_in_a` tracks the current position within that hyperperiod.
 
-After all of the input tokens have been handled, the schedule should be
-executed, using the `actorSDF[1-4][1-4]()` function calls. Example:
+A separate cumulative index is maintained for each input signal. This is necessary because an input actor may consume tokens at multiple points during a hyperperiod.
 
-```C
-actor21SDF(2, 1, 1, a_1, a_4, a_3, f_c);
+The cumulative index is reset when moving to the next hyperperiod.
+
+### 3.6.2 Actor Scheduling
+
+Each core executes its assigned actors in the order specified by its local schedule.
+
+Actor calls use the same `actorXYSDF()` functions as the single-core implementation.
+
+For example:
+
+```c
+ii_ii_actor22SDF(1, 1, 1, 1, s_in, s_1, s_1, s_3, f_adder);
 ```
 
-Since the actor is of type `actor21SDF`, the first 2 arguments are consumption
-rates for the inputs, the 3rd argument is the production rate on the output.
-Arguments 5-6 are the input buffer pointers, 7 is the output buffer pointer.
-The last argument is a function pointer to the function that the actor shall
-execute. For `actorXYSDF`
-- Argument 1 -> X - Token consumption rates
-- Argument X + 1 -> X + Y + 1 - Token production rates
-- Argument X + Y + 2 -> 2X + Y + 2 - Input buffers
-- Argument 2X + Y + 3 -> 2X + 2Y + 3 - Output buffers
-- Last argument - Function pointer
+The actor templates handle the buffer operations, while the blocking buffers coordinate communication between cores.
 
-#### Output
+The order of execution between cores is not necessarily fixed. Instead, the blocking buffers ensure that actors wait until their required input tokens are available.
 
-For the output, all of the output buffers' tokens should be read into the
-`output` variable through the `read_token()` function, and printed directly
-after the token is read. Example:
+### 3.6.3 Output Processing
 
-```C
-for(i = 0; i < 2; i++) {
-    read_token(s_out, &output);
+The core responsible for producing the final output reads tokens from the output buffer and prints them.
+
+For example:
+
+```c
+for (int i = 0; i < 1; i++) {
+    intbuf_read(s_out, &output);
     printf("%d ", output);
 }
-```
 
-or another format than `%d` if something else than integer is used. After
-all of the tokens have been printed, print a new line to end the schedule:
-
-```C
 printf("\n");
 ```
 
-#### Predefined input
+The output is processed in the same way as in the single-core implementation.
 
-If in `predefined` input mode with runs set to `inf`, it needs to be checked
-whether all the data has been consumed. Start by incrementing the iteration
-counter, and then wrap the value back to 0 if all inputs have been consumed:
+## 3.7 Thread Creation and Execution
 
-```C
-iteration_current = iteration_current + 1;
-i_s_in_b = 0;
-i_s_in_a = 0;
-if (iteration_current == iteration_max) {
-    iteration_current = 0;
-}
-```
-The accumulating subindices for the flattened array `i_s_in_b` and
-`i_s_in_a` need to be reset to 0 since the period is over.
+On PC, the core functions are executed using POSIX threads.
 
-In the case where runs is set to `runs={x}`, then use the following code block
+The threads are created in `main()` using `pthread_create()`.
 
-```C
-iteration_current = iteration_current + 1;
-i_s_in_b = 0;
-i_s_in_a = 0;
-if (iteration_current == iteration_max) {
-    iteration_current = 0;
-    run_current = run_current + 1;
-}
-if (run_current == run_max) {
-    break;
-}
+For example:
+
+```c
+pthread_t thread_1;
+
+pthread_create(&thread_1, NULL, run_core_1, NULL);
+
+run_core_0(NULL);
+
+pthread_join(thread_1, NULL);
 ```
 
-#### End
+In this example, `run_core_1()` is started as a separate thread, while `run_core_0()` executes on the main thread.
 
-After the output, end the while loop with a closing curl:
+The `pthread_join()` call waits for the created thread to finish before the program continues.
 
-```C
+For PICO2, the corresponding multicore functionality is provided by the Pico multicore library.
+
+## 3.8 Iteration Handling
+
+The multicore implementation executes the predefined input over a specified number of iterations.
+
+Each core function contains an iteration loop that controls how many times its assigned schedule is executed.
+
+For example:
+
+```c
+for (int iteration_current = 0;
+     iteration_current < NUM_ITERATIONS;
+     iteration_current++) {
+
+    // Execute the core's schedule
 }
 ```
 
-### End of main
+The input indices must be updated consistently with the current iteration so that the correct input tokens are accessed.
 
-The end of the main should call `buffer_nonblocking_free()` for every
-buffer that was created before the while-loop. Example:
+The number of iterations must be consistent across the core functions to ensure that the distributed schedules execute the intended number of times.
 
-```C
-buffer_nonblocking_free(s_in_a);
+## 3.9 Cleanup
+
+After all core functions have finished executing, the threads must be joined before the shared buffers are freed.
+
+Once execution has completed, all allocated buffers are released using their corresponding free functions.
+
+For example:
+
+```c
+pthread_join(thread_1, NULL);
+
+intbuf_free(s_in);
+intbuf_free(s_out);
 ```
 
-After free, call `return 0;` and terminate the file with a curl followed by a
-newline:
+This ensures that buffers are not freed while another core is still accessing them.
 
-```C
-}
+# 4. File Generation Overview
 
-```
+The generated C code follows the same underlying SDF graph and actor definitions regardless of the execution model.
+
+The single-core implementation executes the complete schedule sequentially and obtains input through standard input. The multicore implementation distributes the schedule across multiple cores and uses blocking buffers to synchronize communication between them.
+
+The actor functions and actor templates remain unchanged between the two implementations. The code generation process instead determines how buffers, inputs, and actor schedules are organized according to the selected execution model.
