@@ -86,7 +86,7 @@ run (Arguments (InputFile input_file) output_file outputType target inputType ru
                 StdOut -> do
                   putStr outputString
                 _ -> do
-                  cFilePath <- setupCOutput input_file output_file effectiveInputType forsydeIR sched
+                  cFilePath <- setupCOutput input_file output_file effectiveInputType target forsydeIR sched
                   writeFile cFilePath outputString
           (outputString, Just io)
         OutputForSyDeIO -> do
