@@ -38,6 +38,7 @@ data OutputFormat
 data Target
   = PC
   | PICO2
+  deriving (Eq)
 
 data InputType
   = StdIn

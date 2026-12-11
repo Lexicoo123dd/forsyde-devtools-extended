@@ -1,7 +1,7 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 module Utilities.OutputHandler (write_output, setupCOutput) where
 
-import ArgumentsMain (Output (..), HasExtension (..), OutputFormat (..), InputType (..))
+import ArgumentsMain (Output (..), HasExtension (..), OutputFormat (..), InputType (..), Target (..))
 import Compiler.ForSyDeIR (IRSystem)
 import Compiler.ForSyDeIRToProceduralIR (generateInputHeader)
 import Compiler.Scheduler.Common (Schedule (..))
@@ -64,8 +64,8 @@ generateDefaultFileName f OutputProceduralIR = f ++ ".pir"
 generateDefaultFileName f OutputSchedule = f ++ ".sched"
 generateDefaultFileName f OutputForSyDeIO = f ++ ".fiodl"
 
-setupCOutput :: FilePath -> Output -> InputType -> IRSystem -> Schedule -> IO FilePath
-setupCOutput inputPath outputVal effectiveInputType forsydeIR schedule = do
+setupCOutput :: FilePath -> Output -> InputType -> Target -> IRSystem -> Schedule -> IO FilePath
+setupCOutput inputPath outputVal effectiveInputType target forsydeIR schedule = do
   let (targetDir, cFilePath) = resolveCOutput inputPath outputVal
   createDirectoryIfMissing True targetDir
   when (effectiveInputType == Predefined) $ do
@@ -74,7 +74,8 @@ setupCOutput inputPath outputVal effectiveInputType forsydeIR schedule = do
     unless headerExists $
       writeFile inputHeaderPath (generateInputHeader forsydeIR schedule)
   setupIncludeDir targetDir
-  setupMakefile targetDir
+  when (target == PC) $
+    setupMakefile targetDir
   pure cFilePath
 
 -- | Resolves the target output directory and C source file path based on the input model
