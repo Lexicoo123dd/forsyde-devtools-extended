@@ -97,8 +97,12 @@ resolveCOutput inputPath outputVal = case outputVal of
        in if ext == ".c"
             then
               if dir == "" || dir == "."
-                then let outDir = "output" </> dropExtension (takeFileName rawPath) in (outDir, outDir </> takeFileName rawPath)
-                else (dir, "output" </> rawPath)
+                then
+                  let outDir = "output" </> dropExtension (takeFileName rawPath)
+                   in (outDir, outDir </> takeFileName rawPath)
+                else
+                  let outDir = "output" </> dir
+                   in (outDir, outDir </> takeFileName rawPath)
             else
               let targetDir = case (rawPath, hasExt) of
                     ("main", NoFileExtension) -> "output" </> stem
