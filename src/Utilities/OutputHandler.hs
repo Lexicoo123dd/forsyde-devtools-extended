@@ -9,7 +9,8 @@ import Control.Monad (unless, when)
 import Distribution.Simple.Utils (copyDirectoryRecursive)
 import Distribution.Verbosity (silent)
 import System.Directory
-  ( createDirectoryIfMissing,
+  ( copyFile,
+    createDirectoryIfMissing,
     doesDirectoryExist,
     doesFileExist,
     doesPathExist,
@@ -73,6 +74,7 @@ setupCOutput inputPath outputVal effectiveInputType forsydeIR schedule = do
     unless headerExists $
       writeFile inputHeaderPath (generateInputHeader forsydeIR schedule)
   setupIncludeDir targetDir
+  setupMakefile targetDir
   pure cFilePath
 
 -- | Resolves the target output directory and C source file path based on the input model
@@ -125,6 +127,17 @@ setupIncludeDir targetDir = do
         when exists $
           removePathForcibly targetInclude
         copyDirectoryRecursive silent absIncDir targetInclude
+
+setupMakefile :: FilePath -> IO ()
+setupMakefile targetDir = do
+  makefilePath <- findTemplatePath "Makefile"
+  case makefilePath of
+    Nothing -> pure ()
+    Just templatePath -> do
+      absTargetDir <- makeAbsolute targetDir
+      absTemplatePath <- makeAbsolute templatePath
+      let targetMakefile = absTargetDir </> "Makefile"
+      copyFile absTemplatePath targetMakefile
 
 -- | Searches the current directory and its parents for a template resource.
 findTemplatePath :: FilePath -> IO (Maybe FilePath)
