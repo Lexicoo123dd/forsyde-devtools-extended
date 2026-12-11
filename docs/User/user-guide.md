@@ -49,11 +49,18 @@ Available options:
   -h,--help                Show this help text
 ```
 
-By default reutrn all the generated files in the folder `output`, expect `--stdout` that just dumps the result to stdout. C ouputs are handled differntly from the other output formats. 
+By default reutrn all the generated files in the folder `output`, except `--stdout` that dumps the result to stdout. C ouputs are handled differently from the other output formats. 
 ### Other formats
-All other formats follows this pattern (if no specif name is specifed), `output/output-format/file_name.output-format`. So the `.fir` of example `SDF_example_001.hs` is placed in `output/fir/SDF_example_001.fir`. If a name is given (`-o`) then only the `file_name` is changed.
+All other formats follows this pattern (if no name is specifed), `output/output-format/file_name.output-format`. So the `.fir` of example `SDF_example_001.hs` is placed in `output/forsyde-ir/SDF_example_001.fir`. If a name is given (`-o`) then only the `file_name` is changed.
+
 ### C
-C is handled differntly beacuse it needs the includes, so a *project* is created. This includes everything that is needed to compile the C code. So the *project* folder is defined as `output/project_name`, and by default it is just the compiled file name (e.g `output/SDF_example_001/`). The output flag specifes the *project* name and the C file, so with `-o test_1` generates `output/test_1/{include/, test_1.c, ...(whatever more is needed)}`.
+C output is handled differently because it requires includes, so a *project* is created. This includes everything that is needed to compile the C code, including a makefile. The *project* folder is defined as `output/project_name`, and by default it is the compiled file name (e.g `output/SDF_example_001/`). The output flag outputs the C-file according to:
+- `-o test_1` -> `output/test_1/main.c`
+- `-o test_1.c` -> `output/test_1/test_1.c`
+- `-o test_1/test_2.c` -> `output/test_1/test_2.c` (this way multiple C-files can be generated in the same project)
+
+A makefile is also generated in the project with the appropiate flags. `make` will compile all C-files, or a specific file can be compiled with `make <filename>`.
+
 ### PICO 
 <span style="color: red; font-size: 24px;">**NEEDS TO BE CHECKED (Noah)!**<br></span>
 To build the version for the ES-LabKit you need an existing project of the [ES-Lab-Kit](https://gits-15.sys.kth.se/mabecker/ES-Lab-Kit.git) repository created with `newembproj -noRTOS <name>`.
