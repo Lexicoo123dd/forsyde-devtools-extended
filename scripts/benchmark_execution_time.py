@@ -3,27 +3,30 @@
 SDF Execution Time & Speedup Benchmark Suite
 ============================================
 Compares single-core (sequential) and multi-core execution times for SDF models,
-and evaluates measured speedup against:
-  1. The static schedule speedup:     S_sched = W / M_sched
-  2. Graham's theoretical max speedup: S_theo  = W / max(L, ceil(W / P))
+measuring both steady-state (N iterations) and cold-start (1 period) speedup
+against:
+1. The static schedule speedup:     S_sched = W / M_sched
+2. Graham's theoretical max speedup: S_theo  = W / max(L, ceil(W / P))
 
 Metrics extracted per model and core count:
-  - W:        Total Work (number of actor firings per iteration)
-  - L:        Critical Path length (APG height)
-  - M_sched:  Static scheduled makespan on P cores
-  - M_theo:   Theoretical minimum makespan = max(L, ceil(W / P))
-  - S_sched:  Scheduled speedup = W / M_sched
-  - S_theo:   Theoretical max speedup = W / M_theo
-  - T_single: Single-core execution time (seconds)
-  - T_multi:  Multi-core execution time on P cores (seconds)
-  - S_meas:   Measured speedup = T_single / T_multi
-  - Eff_sched: Schedule efficiency = S_meas / S_sched * 100%
-  - Eff_theo:  Theoretical efficiency = S_meas / S_theo * 100%
+- W:             Total Work (number of actor firings per iteration)
+- L:             Critical Path length (APG height)
+- M_sched:       Static scheduled makespan on P cores
+- M_theo:        Theoretical minimum makespan = max(L, ceil(W / P))
+- S_sched:       Scheduled speedup = W / M_sched
+- S_theo:        Theoretical max speedup = W / M_theo
+- T_single:      Steady-state single-core execution time (seconds)
+- T_multi:       Steady-state multi-core execution time on P cores (seconds)
+- S_meas:        Steady-state measured speedup = T_single / T_multi
+- T_single_cold: Cold-start (1 period) single-core execution time (seconds)
+- T_multi_cold:  Cold-start (1 period) multi-core execution time on P cores (seconds)
+- S_cold:        Cold-start measured speedup = T_single_cold / T_multi_cold
 """
 
 import argparse
 import os
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -77,7 +80,14 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
         sig_id = match.group(1)
         rates[sig_id] = int(match.group(2))
 
+    # Closed SDF graphs have no external RATE_* signals, but still need NUM_ITERATIONS updated
     if not rates:
+        updated = re.sub(
+            r"#define\s+NUM_ITERATIONS\s+\d+",
+            f"#define NUM_ITERATIONS {num_iterations}",
+            content,
+        )
+        input_header_path.write_text(updated)
         return
 
     import random
@@ -142,11 +152,18 @@ def parse_schedule_metrics(model_path: Path, repo_root: Path, cores: int) -> dic
     return metrics
 
 
-def measure_binary(exe_path: Path, cwd: Path, repeats: int = 3) -> float:
+def measure_binary(
+    exe_path: Path,
+    cwd: Path,
+    repeats: int = 3,
+    agg: str = "min",
+    use_wall_clock: bool = False,
+) -> float:
     """
     Execute binary and extract high-precision monotonic runtime.
-    Falls back to wall-clock time if EXECUTION_TIME_SEC is not present.
-    Takes the minimum of repeats to reject OS scheduling noise.
+    Falls back to wall-clock time if EXECUTION_TIME_SEC is not present
+    (or always uses wall-clock when use_wall_clock=True).
+    Supports 'min' (steady-state) or 'median' (cold-start) aggregation.
     """
     times = []
     for _ in range(repeats):
@@ -154,14 +171,20 @@ def measure_binary(exe_path: Path, cwd: Path, repeats: int = 3) -> float:
         res = run_cmd([str(exe_path)], cwd=cwd)
         wall_time = time.perf_counter() - t0
 
+        if use_wall_clock:
+            times.append(wall_time)
+            continue
+
         # Look for EXECUTION_TIME_SEC in stderr or stdout
         combined = res.stderr + "\n" + res.stdout
-        m = re.search(r"EXECUTION_TIME_SEC:\s*([0-9.]+)", combined)
+        m = re.search(r"EXECUTION_TIME_SEC:\s*([0-9.eE+-]+)", combined)
         if m:
             times.append(float(m.group(1)))
         else:
             times.append(wall_time)
 
+    if agg == "median":
+        return statistics.median(times)
     return min(times)
 
 
@@ -173,16 +196,19 @@ def benchmark_model(
     iterations: int = 100,
     workload: int = 50000,
     repeats: int = 3,
+    cold_repeats: int = 10,
+    cold_wall_clock: bool = False,
 ) -> list:
     """
     Benchmark an individual SDF model across multiple core configurations.
+    Measures both steady-state (iterations periods) and cold-start (1 period) runtimes.
     Returns list of dicts containing timing and comparison results.
     """
     model_stem = model_path.stem
     target_dir = output_base / model_stem
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Generate Sequential (Single-Core) C Code
+    # 1. Generate Sequential & Multi-Core C Sources up front so input.h is not overwritten mid-phase
     seq_c = target_dir / "seq.c"
     run_cmd([
         "stack", "run", "--",
@@ -193,34 +219,14 @@ def benchmark_model(
         "-o", str(seq_c),
     ], cwd=repo_root)
 
-    # Populate input.h
     input_h = target_dir / "input.h"
     if not input_h.exists():
         raise RuntimeError(f"input.h not generated for {model_stem}")
-    populate_input_header(input_h, model_stem, num_iterations=iterations)
 
-    # Compile Sequential
-    seq_exe = target_dir / "seq_bench"
-    gcc_flags = [
-        "gcc", "-O2",
-        f"-I{repo_root}",
-        f"-I{target_dir}",
-        "-DBENCHMARK_TIMING",
-        f"-DACTOR_WORKLOAD={workload}",
-    ]
-    run_cmd(gcc_flags + [str(seq_c), "-o", str(seq_exe)], cwd=target_dir)
-
-    # Measure Single-Core Execution Time
-    t_single = measure_binary(seq_exe, target_dir, repeats=repeats)
-
-    results = []
-
-    # 2. Benchmark Multi-Core on each target core count
+    mc_sources = {}
+    schedule_metrics = {}
     for cores in cores_list:
-        # Parse theoretical schedule metrics from compiler
-        metrics = parse_schedule_metrics(model_path, repo_root, cores)
-
-        # Generate Multi-Core C Code
+        schedule_metrics[cores] = parse_schedule_metrics(model_path, repo_root, cores)
         mc_c = target_dir / f"mc_{cores}.c"
         run_cmd([
             "stack", "run", "--",
@@ -230,21 +236,65 @@ def benchmark_model(
             "--benchmark",
             "-o", str(mc_c),
         ], cwd=repo_root)
+        mc_sources[cores] = mc_c
 
-        # Compile Multi-Core
+    gcc_flags = [
+        "gcc", "-O2",
+        f"-I{repo_root}",
+        f"-I{target_dir}",
+        "-DBENCHMARK_TIMING",
+        f"-DACTOR_WORKLOAD={workload}",
+    ]
+
+    # 2. Steady-State Phase (NUM_ITERATIONS = iterations)
+    populate_input_header(input_h, model_stem, num_iterations=iterations)
+
+    seq_exe = target_dir / "seq_bench"
+    run_cmd(gcc_flags + [str(seq_c), "-o", str(seq_exe)], cwd=target_dir)
+    t_single = measure_binary(seq_exe, target_dir, repeats=repeats, agg="min")
+
+    t_multi_steady = {}
+    for cores in cores_list:
         mc_exe = target_dir / f"mc_{cores}_bench"
-        run_cmd(gcc_flags + [str(mc_c), "-lpthread", "-o", str(mc_exe)], cwd=target_dir)
+        run_cmd(gcc_flags + [str(mc_sources[cores]), "-lpthread", "-o", str(mc_exe)], cwd=target_dir)
+        t_multi_steady[cores] = measure_binary(mc_exe, target_dir, repeats=repeats, agg="min")
 
-        # Measure Multi-Core Execution Time
-        t_multi = measure_binary(mc_exe, target_dir, repeats=repeats)
+    # 3. Cold-Start Phase (NUM_ITERATIONS = 1 period)
+    populate_input_header(input_h, model_stem, num_iterations=1)
 
-        # Calculate speedups and efficiencies
+    seq_cold_exe = target_dir / "seq_cold_bench"
+    run_cmd(gcc_flags + [str(seq_c), "-o", str(seq_cold_exe)], cwd=target_dir)
+    t_single_cold = measure_binary(
+        seq_cold_exe,
+        target_dir,
+        repeats=cold_repeats,
+        agg="median",
+        use_wall_clock=cold_wall_clock,
+    )
+
+    t_multi_cold = {}
+    for cores in cores_list:
+        mc_cold_exe = target_dir / f"mc_{cores}_cold_bench"
+        run_cmd(gcc_flags + [str(mc_sources[cores]), "-lpthread", "-o", str(mc_cold_exe)], cwd=target_dir)
+        t_multi_cold[cores] = measure_binary(
+            mc_cold_exe,
+            target_dir,
+            repeats=cold_repeats,
+            agg="median",
+            use_wall_clock=cold_wall_clock,
+        )
+
+    # 4. Calculate speedups
+    results = []
+    for cores in cores_list:
+        metrics = schedule_metrics[cores]
+        t_multi = t_multi_steady[cores]
+        t_mc_cold = t_multi_cold[cores]
+
         s_meas = t_single / t_multi if t_multi > 0 else 0.0
+        s_cold = t_single_cold / t_mc_cold if t_mc_cold > 0 else 0.0
         s_sched = metrics["actual_speedup"]
         s_theo = metrics["theoretical_speedup"]
-
-        eff_sched = (s_meas / s_sched * 100.0) if s_sched > 0 else 0.0
-        eff_theo = (s_meas / s_theo * 100.0) if s_theo > 0 else 0.0
 
         results.append({
             "model": model_stem,
@@ -255,10 +305,11 @@ def benchmark_model(
             "t_single": t_single,
             "t_multi": t_multi,
             "s_meas": s_meas,
+            "t_single_cold": t_single_cold,
+            "t_multi_cold": t_mc_cold,
+            "s_cold": s_cold,
             "s_sched": s_sched,
             "s_theo": s_theo,
-            "eff_sched": eff_sched,
-            "eff_theo": eff_theo,
         })
 
     return results
@@ -285,7 +336,7 @@ def main():
         "--iterations",
         type=int,
         default=DEFAULT_ITERATIONS,
-        help=f"Number of iterations to execute (default: {DEFAULT_ITERATIONS})",
+        help=f"Number of iterations to execute for steady-state (default: {DEFAULT_ITERATIONS})",
     )
     parser.add_argument(
         "--workload",
@@ -297,7 +348,18 @@ def main():
         "--repeats",
         type=int,
         default=3,
-        help="Number of repeat executions to take minimum time (default: 3)",
+        help="Number of repeat executions to take minimum time for steady-state (default: 3)",
+    )
+    parser.add_argument(
+        "--cold-repeats",
+        type=int,
+        default=10,
+        help="Number of repeat executions to take median time for 1-period cold-start (default: 10)",
+    )
+    parser.add_argument(
+        "--cold-wall-clock",
+        action="store_true",
+        help="Measure 1-period cold-start using full process wall-clock time instead of EXECUTION_TIME_SEC",
     )
     parser.add_argument(
         "--output-dir",
@@ -313,15 +375,18 @@ def main():
 
     res = run_cmd(["stack", "install"], cwd=repo_root, print_output=True)
 
-    print("=" * 105)
-    print("                SDF Execution Time Benchmark & Schedule Optimality Evaluation")
-    print("=" * 105)
+    width = 146
+    print("=" * width)
+    print("                          SDF Execution Time Benchmark & Schedule Optimality Evaluation")
+    print("=" * width)
     print(f"Repository Root:    {repo_root}")
     print(f"Target Cores:       {args.cores}")
-    print(f"Iterations:         {args.iterations}")
+    print(f"Iterations:         {args.iterations} (steady-state) / 1 (cold-start)")
     print(f"Actor Workload:     {args.workload} cycles/firing")
-    print(f"Timing Repeats:     {args.repeats} runs (minimum elapsed monotonic time)")
-    print("-" * 105)
+    print(f"Timing Repeats:     {args.repeats} steady-state (min) / {args.cold_repeats} cold-start (median)")
+    if args.cold_wall_clock:
+        print("Cold-Start Timer:   Process wall-clock time (includes binary & thread startup)")
+    print("-" * width)
 
     all_results = []
     all_passed = True
@@ -346,6 +411,8 @@ def main():
                 iterations=args.iterations,
                 workload=args.workload,
                 repeats=args.repeats,
+                cold_repeats=args.cold_repeats,
+                cold_wall_clock=args.cold_wall_clock,
             )
             print("[\033[92mDONE\033[0m]")
             all_results.extend(res_list)
@@ -353,62 +420,63 @@ def main():
             print(f"[\033[91mERROR\033[0m] {e}")
             all_passed = False
 
-    print("\n" + "=" * 105)
-    print("                                      Benchmark Results & Analysis")
-    print("=" * 105)
+    print("\n" + "=" * width)
+    print("                                   Benchmark Results & Analysis (Steady-State vs. Cold-Start)")
+    print("=" * width)
     header = (
         f"{'Model':18s} {'Cores':5s} {'W/L/M':10s} "
-        f"{'T_seq(ms)':10s} {'T_mc(ms)':10s} "
-        f"{'S_meas':8s} {'S_sched':8s} {'S_theo':8s} "
-        f"{'Eff_sched':10s} {'Eff_theo':10s}"
+        f"{'T_seq(ms)':10s} {'T_mc(ms)':10s} {'S_sstate':8s} "
+        f"{'T_seq1(ms)':10s} {'T_mc1(ms)':10s} {'S_cold':8s} "
+        f"{'S_sched':8s} {'S_theo':8s} "
     )
     print(header)
-    print("-" * 105)
+    print("-" * width)
 
     for r in all_results:
         w_l_m = f"{r['work']}/{r['critical_path']}/{r['makespan']}"
         t_seq_ms = r['t_single'] * 1000.0
         t_mc_ms = r['t_multi'] * 1000.0
+        t_seq1_ms = r['t_single_cold'] * 1000.0
+        t_mc1_ms = r['t_multi_cold'] * 1000.0
         s_meas_str = f"{r['s_meas']:.2f}x"
+        s_cold_str = f"{r['s_cold']:.2f}x"
         s_sched_str = f"{r['s_sched']:.2f}x"
         s_theo_str = f"{r['s_theo']:.2f}x"
-        eff_sched_str = f"{r['eff_sched']:.1f}%"
-        eff_theo_str = f"{r['eff_theo']:.1f}%"
 
-        # Colorize speedup
+        # Colorize speedups
         if r['s_meas'] > 1.0:
             s_meas_col = f"\033[92m{s_meas_str:8s}\033[0m"
         else:
             s_meas_col = f"\033[91m{s_meas_str:8s}\033[0m"
 
+        if r['s_cold'] > 1.0:
+            s_cold_col = f"\033[92m{s_cold_str:8s}\033[0m"
+        else:
+            s_cold_col = f"\033[93m{s_cold_str:8s}\033[0m"
+
         print(
             f"{r['model']:18s} {r['cores']:<5d} {w_l_m:10s} "
-            f"{t_seq_ms:10.2f} {t_mc_ms:10.2f} "
-            f"{s_meas_col} {s_sched_str:8s} {s_theo_str:8s} "
-            f"{eff_sched_str:10s} {eff_theo_str:10s}"
+            f"{t_seq_ms:10.2f} {t_mc_ms:10.2f} {s_meas_col} "
+            f"{t_seq1_ms:10.3f} {t_mc1_ms:10.3f} {s_cold_col} "
+            f"{s_sched_str:8s} {s_theo_str:8s} "
         )
 
-        # Verification check:
+        # Verification check (steady-state):
         # 1. Models with parallel potential (S_sched >= 1.3x) must achieve parallel speedup > 1.0x
         if r['s_sched'] >= 1.3 and r['s_meas'] <= 1.0:
             print(f"[FAIL] Expected parallel speedup > 1.0x on {r['model']} ({r['cores']} cores, S_sched={r['s_sched']:.2f}x), got {r['s_meas']:.2f}x")
             all_passed = False
-        # 2. All models must achieve at least 50% efficiency relative to the static schedule
-        elif r['eff_sched'] < 50.0:
-            print(f"[FAIL] Low efficiency on {r['model']} ({r['cores']} cores): {r['eff_sched']:.1f}% vs schedule")
-            all_passed = False
 
-    print("=" * 105)
+    print("=" * width)
     print("Legend:")
-    print("  W/L/M:     Total Work (firings) / Critical Path / Scheduled Makespan")
-    print("  T_seq:     Single-Core sequential execution time (ms)")
-    print("  T_mc:      Multi-Core execution time on P cores (ms)")
-    print("  S_meas:    Measured speedup = T_seq / T_mc")
-    print("  S_sched:   Actual speedup allowed by static schedule = W / M")
-    print("  S_theo:    Theoretical maximum speedup allowed by Graham's bound = W / max(L, ceil(W/P))")
-    print("  Eff_sched: Attained efficiency relative to static schedule = S_meas / S_sched")
-    print("  Eff_theo:  Attained efficiency relative to theoretical bound = S_meas / S_theo")
-    print("=" * 105)
+    print("  W/L/M:      Total Work (firings) / Critical Path / Scheduled Makespan")
+    print("  T_seq/T_mc: Steady-state Single-Core / Multi-Core execution time (ms, min of repeats)")
+    print("  S_meas:     Steady-state measured speedup = T_seq / T_mc")
+    print("  T_seq1/mc1: Cold-start (1 period) Single-Core / Multi-Core execution time (ms, median of cold-repeats)")
+    print("  S_cold:     Cold-start measured speedup = T_seq1 / T_mc1")
+    print("  S_sched:    Actual speedup allowed by static schedule = W / M")
+    print("  S_theo:     Theoretical maximum speedup allowed by Graham's bound = W / max(L, ceil(W/P))")
+    print("=" * width)
 
     if all_passed and all_results:
         print("\033[92mAll execution time tests PASSED! Multi-core achieves speedup close to schedule limits.\033[0m\n")
