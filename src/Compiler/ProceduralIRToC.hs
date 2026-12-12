@@ -2,8 +2,8 @@ module Compiler.ProceduralIRToC where
 
 import ArgumentsMain (InputType (Predefined, StdIn), Target (PC, PICO2))
 import Compiler.ProceduralIR
-import Compiler.Types (DataType (..), cTypeName, cUnionMember, translateLiteral)
-import Data.List (intercalate, nub)
+import Compiler.Types (cTypeName, translateLiteral)
+import Data.List (intercalate)
 import Text.Printf (printf)
 
 indent :: String -> String
@@ -205,6 +205,11 @@ translateGlobal global = case global of
       "%s {\n%s};"
       (structId)
       (intercalate ",\n" (map translateParam fields))
+  GMacroCall name arguments ->
+    printf
+      "%s(%s)"
+      (name)
+      (intercalate "," (map translateType arguments))
 
 translateProgram :: Program -> Target -> InputType -> Bool -> String
 translateProgram (Prog globals) target io includes =
@@ -215,31 +220,10 @@ translateProgram (Prog globals) target io includes =
         StdIn -> ""
         Predefined -> "#include \"input.h\"\n"
 
-      functionTypes =
-        [ (functionName, types)
-        | global <- globals,
-          (functionName, types) <- case global of
-            GFuncDeclare _ _ name _ types -> [(name, types)]
-            GFuncDef _ _ name _ types _ -> [(name, types)]
-            _ -> []
-        ]
-
-      uniqueTypes =
-        nub
-          [ irType
-          | (_, (inputTypes, outputTypes)) <- functionTypes,
-            irType <- inputTypes ++ outputTypes,
-            irType /= TUnknown
-          ]
-      unionString =
-        "typedef union types {\n"
-          ++ intercalate "\n" (map cUnionMember uniqueTypes)
-          ++ "\n} token;\n"
       outputProgram =
         if includes
           then
             targetText
-              ++ unionString
               ++ "#include \"include/common.h\"\n#include <stdio.h>\n"
               ++ includeInput
               ++ "\n"

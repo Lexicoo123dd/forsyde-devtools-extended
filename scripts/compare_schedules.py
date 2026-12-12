@@ -39,8 +39,8 @@ DEFAULT_MODELS = [
     "SDF_example_024.hs",
     "SDF_example_026.hs",
     "SDF_example_006.hs",
+    "SDF_full_example.hs",
 ]
-
 
 def run_cmd(cmd, cwd=None, timeout=60):
     """Run a shell command and return CompletedProcess."""
@@ -68,23 +68,24 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
     Cycles preset vectors if defined, otherwise generates deterministic non-zero test tokens.
     """
     content = input_header_path.read_text()
-
-    # Find all rate definitions: #define RATE_<sigId> <val>
     rates = {}
     for match in re.finditer(r"#define\s+RATE_(\w+)\s+(\d+)", content):
         sig_id = match.group(1)
-        rate = int(match.group(2))
-        rates[sig_id] = rate
+        rates[sig_id] = int(match.group(2))
 
     if not rates:
         return
 
-    inputs = {}
-    for sig_id, rate in rates.items():
-        rng = random.Random(f"{model_stem}_{sig_id}_seed")
-        total_tokens = num_iterations * rate
-        # Deterministic, non-zero pseudo-random integers
-        inputs[sig_id] = [rng.randint(1, 25) for _ in range(total_tokens)]
+    types = {}
+    pattern = (
+        r"static\s+const\s+([\w\s]+?)\s+"
+        r"input_(\w+)\s*\["
+    )
+
+    for match in re.finditer(pattern, content):
+        c_type = match.group(1).strip()
+        sig_id = match.group(2)
+        types[sig_id] = c_type
 
     # Build new input.h
     lines = [
@@ -98,10 +99,45 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
     ]
 
     for sig_id, rate in rates.items():
-        token_list = inputs.get(sig_id, [1] * (num_iterations * rate))
-        token_str = ", ".join(str(t) for t in token_list)
+        c_type = types.get(sig_id)
+
+        if c_type is None:
+            raise ValueError(
+                f"Could not determine C type for input signal {sig_id}"
+            )
+
+        rng = random.Random(f"{model_stem}_{sig_id}_seed")
+        total_tokens = num_iterations * rate
+
+        # Generate values according to the C type, new types need to be added here
+        if c_type in ("float", "double"):
+            values = [
+                round(rng.uniform(1.0, 25.0), 2)
+                for _ in range(total_tokens)
+            ]
+            suffix = "f" if c_type == "float" else ""
+            token_str = ", ".join(
+                f"{v}{suffix}" for v in values
+            )
+
+        elif c_type in ("int"):
+            values = [
+                rng.randint(1, 25)
+                for _ in range(total_tokens)
+            ]
+            token_str = ", ".join(str(v) for v in values)
+
+        else:
+            raise ValueError(
+                f"Unsupported input type '{c_type}' "
+                f"for signal {sig_id}"
+            )
+
         lines.append(f"#define RATE_{sig_id} {rate}")
-        lines.append(f"static const token input_{sig_id}[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};")
+        lines.append(
+            f"static const {c_type} input_{sig_id}"
+            f"[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};"
+        )
         lines.append("")
 
     lines.append("#endif // INPUT_H\n")

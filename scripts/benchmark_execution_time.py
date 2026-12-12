@@ -80,6 +80,17 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
     if not rates:
         return
 
+    types = {}
+    pattern = (
+        r"static\s+const\s+([\w\s]+?)\s+"
+        r"input_(\w+)\s*\["
+    )
+
+    for match in re.finditer(pattern, content):
+        c_type = match.group(1).strip()
+        sig_id = match.group(2)
+        types[sig_id] = c_type
+
     import random
     lines = [
         "#ifndef INPUT_H",
@@ -92,12 +103,45 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
     ]
 
     for sig_id, rate in rates.items():
-        rng = random.Random(f"{model_stem}_{sig_id}_bench")
+        c_type = types.get(sig_id)
+
+        if c_type is None:
+            raise ValueError(
+                f"Could not determine C type for input signal {sig_id}"
+            )
+
+        rng = random.Random(f"{model_stem}_{sig_id}_seed")
         total_tokens = num_iterations * rate
-        tokens = [rng.randint(1, 25) for _ in range(total_tokens)]
-        token_str = ", ".join(str(t) for t in tokens)
+
+        # Generate values according to the C type, new types need to be added here
+        if c_type in ("float", "double"):
+            values = [
+                round(rng.uniform(1.0, 25.0), 2)
+                for _ in range(total_tokens)
+            ]
+            suffix = "f" if c_type == "float" else ""
+            token_str = ", ".join(
+                f"{v}{suffix}" for v in values
+            )
+
+        elif c_type in ("int"):
+            values = [
+                rng.randint(1, 25)
+                for _ in range(total_tokens)
+            ]
+            token_str = ", ".join(str(v) for v in values)
+
+        else:
+            raise ValueError(
+                f"Unsupported input type '{c_type}' "
+                f"for signal {sig_id}"
+            )
+
         lines.append(f"#define RATE_{sig_id} {rate}")
-        lines.append(f"static const token input_{sig_id}[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};")
+        lines.append(
+            f"static const {c_type} input_{sig_id}"
+            f"[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};"
+        )
         lines.append("")
 
     lines.append("#endif // INPUT_H\n")

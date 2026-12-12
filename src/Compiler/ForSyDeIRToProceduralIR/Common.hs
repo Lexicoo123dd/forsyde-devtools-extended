@@ -5,6 +5,7 @@ module Compiler.ForSyDeIRToProceduralIR.Common
     translateActorType,
     translateIRFunctionToGlobals,
     translateIRConstructor,
+    getSignalType,
   )
 where
 
@@ -13,7 +14,7 @@ import Compiler.CoreIRToProceduralIR (translateIRFunction)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..))
-import Compiler.Types (cFormatSpecifier, cUnionField, literalFormatSpecifier, translateLiteral)
+import Compiler.Types (cFormatSpecifier, cTypeName, literalFormatSpecifier, translateLiteral)
 import GHC (DynFlags)
 
 -- | The `TranslationContext` is a data type which is used to pass around
@@ -26,6 +27,7 @@ data TranslationContext = TranslationContext
     benchmarkEnabled :: Bool, -- Whether to emit BENCH_START and BENCH_END hooks or not
     lookupSignals :: [(IRId, IRSignal)],
     actors :: [(IRId, [Statement])], -- Associated list of actor ids and statements
+    actorNames :: [(String, String, [Type])], -- Associated actor IDs and generated C function names
     signals :: [(IRId, Statement)], -- Associated list of signal ids and statement
     ioTokens :: [Statement], -- List of statements for input/output tokens
     initBuffers :: [Statement], -- List of statements for initialising signal buffers
@@ -111,6 +113,8 @@ translateIRConstructor initialContext constructor = case constructor of
      in case maybeBufferId of
           Just bufferId ->
             let foldDelayTokens :: [Statement] -> DataLiteral -> [Statement]
+                buffer_type = getSignalType initialContext bufferId
+                buffer_name = (cTypeName buffer_type) ++ "buf_"
                 foldDelayTokens acc token =
                   let stmt =
                         if elem bufferId (systemOutputs initialContext)
@@ -118,15 +122,9 @@ translateIRConstructor initialContext constructor = case constructor of
                           else
                             SExpr
                               ( ECall
-                                  "write_token"
+                                  (buffer_name ++ "write")
                                   [ EVar $ show bufferId,
-                                    EVar
-                                      ( "(token){."
-                                          ++ cUnionField (getSignalType initialContext outputSignal)
-                                          ++ " = "
-                                          ++ translateLiteral token
-                                          ++ "}"
-                                      )
+                                    EVar (translateLiteral token)
                                   ]
                               )
                    in (stmt : acc)
@@ -138,7 +136,10 @@ translateIRConstructor initialContext constructor = case constructor of
     -- source rates, target rates, and a function as arguments.
     let inputRates = map (getTargetRate initialContext) inputSignals
         outputRates = map (getSourceRate initialContext) outputSignals
-        actorName = translateActorType actorType
+        inputSignalsType = map (TData . getSignalType initialContext) inputSignals
+        outputSignalsType = map (TData . getSignalType initialContext) outputSignals
+        actorFunctionPrefix = generateCode inputSignals ++ "_" ++ generateCode outputSignals
+        actorName = generateCode inputSignals ++ "_" ++ generateCode outputSignals ++ "_" ++ translateActorType actorType
         translatedInputSignals = map (translateSignalId initialContext) inputSignals
         translatedOutputSignals = map (translateSignalId initialContext) outputSignals
         actorCallStmt =
@@ -155,7 +156,13 @@ translateIRConstructor initialContext constructor = case constructor of
         inputStmts = foldl' foldActorSignals [] translatedInputSignals
         outputStmts = foldl' foldActorSignals [] translatedOutputSignals
         stmts = reverse inputStmts ++ [actorCallStmt] ++ reverse outputStmts
-        context1 = initialContext {actors = (actorId, stmts) : actors initialContext}
+        actorRates =
+          show (length inputSignals) ++ show (length outputSignals)
+        context1 =
+          initialContext
+            { actors = (actorId, stmts) : actors initialContext,
+              actorNames = (actorRates, actorFunctionPrefix, inputSignalsType ++ outputSignalsType) : actorNames initialContext
+            }
      in context1
   where
     -- Helper function used to update a signal id into its respecitve signal
@@ -166,6 +173,17 @@ translateIRConstructor initialContext constructor = case constructor of
       case lookup signalId (delayBuffers context) of
         Just bufferId -> bufferId
         Nothing -> signalId
+
+    generateCode :: [IRId] -> String
+    generateCode =
+      concatMap (typeCode . getSignalType initialContext)
+
+    typeCode :: DataType -> String
+    typeCode TInt = "i"
+    typeCode TFloat = "f"
+    typeCode TBool = "b"
+    typeCode _ = error ("Should not come here?")
+
     foldActorSignals :: [Statement] -> IRId -> [Statement]
     foldActorSignals acc signalId =
       if (elem signalId (systemInputs initialContext))
@@ -178,7 +196,7 @@ translateIRConstructor initialContext constructor = case constructor of
                 -- standard in.
                 scanForStmt =
                   SFor
-                    (SVarDef (TData TInt) "i" (ECall "contained_tokens" [EVar $ show signalId]))
+                    (SVarDef (TData TInt) "i" (ECall (buffer_name ++ "_contained") [EVar $ show signalId]))
                     (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                     (SExpr (EUnOp Increment (EVar "i")))
                     ( SScope
@@ -188,10 +206,7 @@ translateIRConstructor initialContext constructor = case constructor of
                                 "scanf"
                                 [ EString (cFormatSpecifier (getSignalType initialContext signalId)),
                                   EReference
-                                    ( EMemberAccess
-                                        (EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i"))
-                                        (cUnionField (getSignalType initialContext signalId))
-                                    )
+                                    ((EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i")))
                                 ]
                             )
                         ]
@@ -199,23 +214,23 @@ translateIRConstructor initialContext constructor = case constructor of
                 breakIfStmt = SIf (EBinOp Less (EVar "status") (ELit (LInt 1))) (SScope [SBreak]) Nothing
                 writeForStmt =
                   SFor
-                    (SVarDef (TData TInt) "i" (ECall "contained_tokens" [EVar $ show signalId]))
+                    (SVarDef (TData TInt) "i" (ECall (buffer_name ++ "_contained") [EVar $ show signalId]))
                     (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                     (SExpr (EUnOp Increment (EVar "i")))
-                    (SScope [SExpr (ECall "write_token" [EVar $ show signalId, EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i")])])
+                    (SScope [SExpr (ECall (buffer_name ++ "_write") [EVar $ show signalId, EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i")])])
              in (writeForStmt : breakIfStmt : scanForStmt : acc)
           -- If input type is predefined, then do write
           Predefined ->
             let bufferSize = getTargetRate initialContext signalId
                 writeForStmt =
                   SFor
-                    (SVarDef (TData TInt) "i" (ECall "contained_tokens" [EVar $ show signalId]))
+                    (SVarDef (TData TInt) "i" (ECall (buffer_name ++ "_contained") [EVar $ show signalId]))
                     (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                     (SExpr (EUnOp Increment (EVar "i")))
                     ( SScope
                         ( [ SExpr
                               ( ECall
-                                  "write_token"
+                                  (buffer_name ++ "_write")
                                   [ EVar $ show signalId,
                                     EArrayAccess
                                       (EVar ("input_" ++ show signalId))
@@ -244,8 +259,8 @@ translateIRConstructor initialContext constructor = case constructor of
                   -- outputs to standard out.
                   scopeStmt =
                     SScope
-                      [ SExpr (ECall "read_token" [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
-                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId ++ "." ++ (cUnionField (getSignalType initialContext signalId)))])
+                      [ SExpr (ECall (buffer_name ++ "_read") [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
+                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)])
                       ]
                   forStmt =
                     SFor
@@ -257,4 +272,6 @@ translateIRConstructor initialContext constructor = case constructor of
                in (newLineStmt : forStmt : acc)
             else
               acc
-
+      where
+        buffer_type = getSignalType initialContext signalId
+        buffer_name = (cTypeName buffer_type) ++ "buf"

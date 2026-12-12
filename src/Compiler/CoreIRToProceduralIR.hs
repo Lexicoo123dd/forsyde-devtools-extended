@@ -14,7 +14,6 @@ import Compiler.CoreIR (prettyCoreAlt)
 import Compiler.CoreType (translateCoreTypeToIR)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
-import Compiler.Types (cUnionField)
 import Data.List (elemIndex, nub)
 import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
@@ -117,14 +116,15 @@ findActorFromFunctionId targetFunctionId constructors =
 -- based on the input and output signals of provided actor. Updates the
 -- `TranslationContext` with the input and output ids.
 getParameterList :: TranslationContext -> IRConstructor -> ([DataType], [DataType]) -> ([(Type, String)], TranslationContext)
-getParameterList context (IRActor _ _ _ (inputSignals, outputSignals)) (inputTypes, outputTypes) =
-  let inputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "input_" ++ show index)) (zip [1 :: Int ..] inputSignals)
-      outputParameters = map (\(index, _) -> (TPointer (TIdent "token"), "output_" ++ show index)) (zip [1 :: Int ..] outputSignals)
+getParameterList context (IRActor _ _ _ (_inputSignals, _outputSignals)) (inputTypes, outputTypes) =
+  let inputParameters = map (\(index, dType) -> (TPointer (TData dType), "input_" ++ show index)) (zip [1 :: Int ..] inputTypes)
+      outputParameters = map (\(index, dType) -> (TPointer (TData dType), "output_" ++ show index)) (zip [1 :: Int ..] outputTypes)
       parametersList = inputParameters ++ outputParameters
       inputIdList = zip (map snd inputParameters) inputTypes
       outputIdList = zip (map snd outputParameters) outputTypes
       context1 = context {inputIds = inputIdList, outputIds = outputIdList}
    in (parametersList, context1)
+-- (parametersList, context1)
 getParameterList context (IRDelay _ _ _) _types = ([], context)
 
 getFunctionDeclaration :: [(Type, String)] -> IRId -> ([DataType], [DataType]) -> Global
@@ -238,9 +238,9 @@ translateAltList context alts cond inputId inputIndex functionContentList = case
     -- translation context
     ":" ->
       let variableId = IRVar (ids !! 0)
-          inputType = snd (inputIds context !! inputId)
-          typeTranslation = cUnionField inputType
-          variableExpression = EMemberAccess (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex))) (typeTranslation)
+          -- inputType = snd (inputIds context !! inputId)
+          -- typeTranslation = cUnionField inputType
+          variableExpression = (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex)))
           context1 = context {functionVariables = (variableId, variableExpression) : functionVariables context}
           (context2, functionContentList1) = translateFunctionExpr context1 inputId inputIndex e
        in translateAltList context2 altsTail cond inputId inputIndex functionContentList1
@@ -279,7 +279,7 @@ translateBranch context alts cond inputId inputIndex functionContentList =
       -- Check if Boolean branches
       maybeTrueExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "True"]
       maybeFalseExpr = listToMaybe [e | Alt (DataAlt dc) _ e <- alts, showPpr (flags context) dc == "False"]
-      
+
       -- Check if DEFAULT branch exists
       maybeDefaultExpr = case [e | Alt DEFAULT _ e <- alts] of
         (e : _) -> Just e
@@ -290,8 +290,9 @@ translateBranch context alts cond inputId inputIndex functionContentList =
         case (maybeTrueExpr, maybeFalseExpr, maybeDefaultExpr) of
           (Just trueExpr, Just falseExpr, _) -> Just (targetExpr, trueExpr, falseExpr)
           (Just trueExpr, Nothing, Just defaultExpr) -> Just (targetExpr, trueExpr, defaultExpr)
-          (Nothing, Just falseExpr, Just defaultExpr) -> let negatedCond = EUnOp LogicalNot (EParen targetExpr) in
-            Just (negatedCond, falseExpr, defaultExpr)
+          (Nothing, Just falseExpr, Just defaultExpr) ->
+            let negatedCond = EUnOp LogicalNot (EParen targetExpr)
+             in Just (negatedCond, falseExpr, defaultExpr)
           _ -> Nothing
 
       -- Construct SIf with the else branch
@@ -410,10 +411,9 @@ translateFunctionContent context contentList =
     -- list of expressions into a list of statements. Each statement in the list
     -- represents an array assign of the output at an incrementing index equal
     -- to an expression.
-    stackToScope :: [Statement] -> ((String, DataType), [Expression]) -> [Statement]
-    stackToScope acc ((outputSignalId, outputSignalType), exprList) =
-      let typeTranslation = cUnionField outputSignalType
-          outputStmts = map (\(idx, expr) -> SArrayAssign outputSignalId (ELit (LInt idx)) (Just typeTranslation) expr) (zip [0 ..] exprList)
+    stackToScope :: [Statement] -> ((String, _type), [Expression]) -> [Statement]
+    stackToScope acc ((outputSignal, _outputSignalType), exprList) =
+      let outputStmts = map (\(idx, expr) -> SArrayAssign outputSignal (ELit (LInt idx)) Nothing expr) (zip [0 ..] exprList)
        in (acc ++ outputStmts)
 
 -- Merges together two lists of FunctionContent, keeping the larger count of the two.
