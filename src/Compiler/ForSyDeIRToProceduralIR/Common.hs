@@ -9,7 +9,7 @@ module Compiler.ForSyDeIRToProceduralIR.Common
   )
 where
 
-import ArgumentsMain (InputType (..), Runs)
+import ArgumentsMain (InputType (..), Runs, StrategyType (..))
 import Compiler.CoreIRToProceduralIR (translateIRFunction)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
@@ -24,6 +24,7 @@ data TranslationContext = TranslationContext
   { flags :: DynFlags, -- Stores `DynFlags` for safely obtaining strings
     inputType :: InputType, -- Type of input handling for the program (stin or predefined)
     runs :: Runs, -- In case of predefined input, how many times to run the SDF model
+    strategyType :: StrategyType,
     benchmarkEnabled :: Bool, -- Whether to emit BENCH_START and BENCH_END hooks or not
     lookupSignals :: [(IRId, IRSignal)],
     actors :: [(IRId, [Statement])], -- Associated list of actor ids and statements
@@ -239,7 +240,7 @@ translateIRConstructor initialContext constructor = case constructor of
                                           ( EBinOp
                                               Multiply
                                               (EVar ("iteration_current"))
-                                              (EVar ("RATE_" ++ show signalId))
+                                              (EVar ("RATE_IN_" ++ show signalId))
                                           )
                                           (EVar ("i_" ++ show signalId))
                                       )
@@ -254,22 +255,31 @@ translateIRConstructor initialContext constructor = case constructor of
           if (elem signalId (systemOutputs initialContext))
             then
               let bufferSize = getSourceRate initialContext signalId
+                  strategy = strategyType initialContext
                   -- If actor has outputs which are system outputs the
                   -- following adds statements which relate to printing
                   -- outputs to standard out.
                   scopeStmt =
-                    SScope
-                      [ SExpr (ECall (buffer_name ++ "_read") [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
-                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)])
-                      ]
+                    SScope $
+                      [ SExpr (ECall (buffer_name ++ "_read") [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]) ]
+                      ++ case strategy of 
+                          StrategyGreedy -> [SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)])]
+                          -- Gather multicore output to one string first to avoid overlapping output
+                          StrategyHuLevel -> [SExpr (EBinOp PlusAssign (EVar "printOffset") (ECall "snprintf" [EBinOp Plus (EVar "printBuffer") (EVar "printOffset"), EBinOp Minus (ECall "sizeof" [(EVar "printBuffer")]) (EVar "printOffset"), EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)]))]
                   forStmt =
                     SFor
                       (SVarDef (TData TInt) "i" (ELit (LInt 0)))
                       (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                       (SExpr (EUnOp Increment (EVar "i")))
                       scopeStmt
-                  newLineStmt = SExpr (ECall "printf" [EString "\n"])
-               in (newLineStmt : forStmt : acc)
+                  newLineStmt = case strategy of
+                    StrategyGreedy -> [SExpr (ECall "printf" [EString "\n"])]
+                    StrategyHuLevel ->
+                      [ SVarAssign "printOffset" (ELit (LInt 0)),
+                        SArrayAssign "printBuffer" (ELit (LInt 0)) Nothing (EChar '\0'),
+                        SExpr (ECall "printf" [EString "%s\n", EVar "printBuffer"])
+                      ]
+               in (newLineStmt ++ forStmt : acc)
             else
               acc
       where

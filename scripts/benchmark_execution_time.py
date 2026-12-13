@@ -73,7 +73,7 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
     """Populate input.h with deterministic non-zero test tokens for num_iterations."""
     content = input_header_path.read_text()
     rates = {}
-    for match in re.finditer(r"#define\s+RATE_(\w+)\s+(\d+)", content):
+    for match in re.finditer(r"#define\s+RATE_IN_(\w+)\s+(\d+)", content):
         sig_id = match.group(1)
         rates[sig_id] = int(match.group(2))
 
@@ -137,10 +137,10 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
                 f"for signal {sig_id}"
             )
 
-        lines.append(f"#define RATE_{sig_id} {rate}")
+        lines.append(f"#define RATE_IN_{sig_id} {rate}")
         lines.append(
             f"static const {c_type} input_{sig_id}"
-            f"[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};"
+            f"[NUM_ITERATIONS * RATE_IN_{sig_id}] = {{ {token_str} }};"
         )
         lines.append("")
 

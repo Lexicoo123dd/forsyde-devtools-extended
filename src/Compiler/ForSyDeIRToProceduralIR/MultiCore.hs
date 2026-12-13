@@ -65,6 +65,10 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
           ]
       inputVarDefs = map (\s -> SVarDef (TData TInt) ("i_" ++ show s) (ELit (LInt 0))) coreInputs
       outputVarDecls = map (\s -> SVarDecl (TData (getSignalType context s)) ("output_" ++ show s)) coreOutputs
+      printBufferDecls = [
+          SArrayDef (TData TChar) "printBuffer" [ELit (LInt 256)] (EString ""),
+          SVarDef (TData TInt) "printOffset" (ELit (LInt 0))
+        ]
       resetInputStmts = map (\s -> SVarAssign ("i_" ++ show s) (ELit (LInt 0))) coreInputs
       firingStmts =
         concatMap
@@ -84,7 +88,7 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
       returnStmt = case target of
         PC -> SReturn (Just (EVar "NULL"))
         PICO2 -> SReturn Nothing
-      workerBody = SScope (inputVarDefs ++ outputVarDecls ++ [iterLoop, returnStmt])
+      workerBody = SScope (inputVarDefs ++ outputVarDecls ++ printBufferDecls ++ [iterLoop, returnStmt])
       funcName = "run_core_" ++ show coreIdx
    in case target of
         PC -> GFuncDef Nothing (TPointer TVoid) funcName [(TPointer TVoid, "arg")] ([], []) workerBody
