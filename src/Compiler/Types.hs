@@ -22,7 +22,7 @@ module Compiler.Types
     cFormatSpecifier,
     cUnionMember,
     translateLiteral,
-
+    roundingTarget,
     -- * Formatting & Pretty Printing
     prettyDataType,
     literalFormatSpecifier,
@@ -72,6 +72,10 @@ cTypeName TInt = "int"
 cTypeName TFloat = "float"
 cTypeName TBool = "int"
 cTypeName TUnknown = error "Compiler.Types.cTypeName: cannot determine C type for TUnknown"
+
+roundingTarget :: DataType -> String
+roundingTarget TFloat = "nearbyintf"
+roundingTarget _ = ""
 
 -- | The field name inside the generated C union (e.g. @token.Int@, @token.Float@).
 cUnionField :: DataType -> String

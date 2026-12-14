@@ -7,7 +7,7 @@ TARGETS = $(SOURCES:.c=)
 all: $(TARGETS)
 
 %: %.c
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) $(CFLAGS) -o $@ -lm $<
 
 clean:
 	rm -f $(TARGETS)
