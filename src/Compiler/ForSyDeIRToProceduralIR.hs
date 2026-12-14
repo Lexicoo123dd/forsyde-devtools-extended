@@ -59,7 +59,7 @@ generateInputHeader (IRSystem (inputList, outputList) _ irSignals _) schedule =
          in rateDef ++ arrayDecl ++ "\n"
       genOutputDef sigId =
         let (tgtActorId, tgtRate) = case find (\(IRSignal id' _ _ _) -> id' == sigId) irSignals of
-              Just (IRSignal _ _ _ (dstId, rate)) -> (dstId, rate)
+              Just (IRSignal _ _ (srcId, rate) _) -> (srcId, rate)
               Nothing -> (sigId, 1)
             reps = length (filter (== tgtActorId) flatSched)
             totalRate = max 1 (reps * tgtRate)

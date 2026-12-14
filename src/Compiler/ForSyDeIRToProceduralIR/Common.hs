@@ -265,7 +265,7 @@ translateIRConstructor initialContext constructor = case constructor of
                       ++ case strategy of 
                           StrategyGreedy -> [SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)])]
                           -- Gather multicore output to one string first to avoid overlapping output
-                          StrategyHuLevel -> [SExpr (EBinOp PlusAssign (EVar "printOffset") (ECall "snprintf" [EBinOp Plus (EVar "printBuffer") (EVar "printOffset"), EBinOp Minus (ECall "sizeof" [(EVar "printBuffer")]) (EVar "printOffset"), EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)]))]
+                          StrategyHuLevel -> [SExpr (EBinOp PlusAssign (EVar "print_offset") (ECall "snprintf" [EBinOp Plus (EVar "print_buffer") (EVar "print_offset"), EBinOp Minus (ECall "sizeof" [(EVar "print_buffer")]) (EVar "print_offset"), EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId)]))]
                   forStmt =
                     SFor
                       (SVarDef (TData TInt) "i" (ELit (LInt 0)))
@@ -275,9 +275,9 @@ translateIRConstructor initialContext constructor = case constructor of
                   newLineStmt = case strategy of
                     StrategyGreedy -> [SExpr (ECall "printf" [EString "\n"])]
                     StrategyHuLevel ->
-                      [ SVarAssign "printOffset" (ELit (LInt 0)),
-                        SArrayAssign "printBuffer" (ELit (LInt 0)) Nothing (EChar '\0'),
-                        SExpr (ECall "printf" [EString "%s\n", EVar "printBuffer"])
+                      [ SVarAssign "print_offset" (ELit (LInt 0)),
+                        SArrayAssign "print_buffer" (ELit (LInt 0)) Nothing (EChar '\0'),
+                        SExpr (ECall "printf" [EString "%s\n", EVar "print_buffer"])
                       ]
                in (newLineStmt ++ forStmt : acc)
             else
