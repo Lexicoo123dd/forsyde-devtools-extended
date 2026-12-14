@@ -18,7 +18,7 @@ import Data.List (elemIndex, nub)
 import Data.Maybe (listToMaybe, mapMaybe)
 import GHC hiding (Type, targetId)
 import GHC.Core
-import GHC.Plugins hiding (count, Type)
+import GHC.Plugins hiding (Type, count)
 import Utilities.Utilities (Stack, emptyStack, pop, push, stackToList)
 
 -- | The `TranslationContext` is a data type which is used to pass around
@@ -44,7 +44,8 @@ data FunctionContent
   | FMinus
   | FMultiply
   | FDiv
-  | FFromIntegral DataType
+  | FCast DataType
+  | FRound DataType DataType
   | FNegate
   | FEqual
   | FNotEqual
@@ -98,8 +99,7 @@ translateIRFunctionPartial dflags actor functionExpr =
   let context = initialTranslationContext dflags
       (_parameterList, context1) = getParameterList context actor ([], [])
       (_context2, functionList) = translateFunctionExpr context1 0 0 functionExpr
-  in functionList
-  
+   in functionList
 
 -- Helper function which returns the `IRActor`s associated with a provided
 -- function id
@@ -225,7 +225,8 @@ translateAltList :: TranslationContext -> [Alt CoreBndr] -> Maybe CoreExpr -> In
 translateAltList context alts cond inputId inputIndex functionContentList = case alts of
   [] -> (context, functionContentList)
   -- For all alternatives in alts, check if alt is a branching alternative...
-  _ | any isBranchAlt alts ->
+  _
+    | any isBranchAlt alts ->
         translateBranch context alts cond inputId inputIndex functionContentList
   -- ...otherwise fall through and deconstruct alt list
   (Alt (DataAlt dc) ids e) : altsTail -> case showPpr (flags context) dc of
@@ -238,8 +239,6 @@ translateAltList context alts cond inputId inputIndex functionContentList = case
     -- translation context
     ":" ->
       let variableId = IRVar (ids !! 0)
-          -- inputType = snd (inputIds context !! inputId)
-          -- typeTranslation = cUnionField inputType
           variableExpression = (EArrayAccess (EVar ("input_" ++ show (inputId + 1))) (ELit (LInt inputIndex)))
           context1 = context {functionVariables = (variableId, variableExpression) : functionVariables context}
           (context2, functionContentList1) = translateFunctionExpr context1 inputId inputIndex e
@@ -318,7 +317,7 @@ translateBranch context alts cond inputId inputIndex functionContentList =
                 _ -> Nothing
 
               -- Translate DEFAULT branch (if present) to serve as the innermost else scope
-              (baseElseScope,functionContentListElse) = case maybeDefaultExpr of
+              (baseElseScope, functionContentListElse) = case maybeDefaultExpr of
                 Just defExpr ->
                   let (contextDef, functionContentList2) = translateFunctionExpr (context {scope = SScope []}) inputId inputIndex defExpr
                    in (Just (ensureScope (scope contextDef)), functionContentList2)
@@ -352,13 +351,23 @@ translateOutputExprToFunctionContentList context expr acc =
     App e a ->
       case collectArgs expr of
         (Var varId, args)
-          | showPpr (flags context) varId == "fromIntegral",
-            length args == 2 ->
+          | let convertFuncName = showPpr (flags context) varId,
+            convertFuncName `elem` ["fromIntegral", "truncate"] ->
               case args of
-                [Type _sourceType, Type targetType] ->
+                [Type _sourceType, _, Type targetType, _] ->
                   case translateCoreTypeToIR targetType of
-                    Just targetIRType -> FFromIntegral targetIRType : acc
+                    Just targetIRType -> FCast targetIRType : acc
                     Nothing -> acc
+                _ -> acc
+          | showPpr (flags context) varId == "round" ->
+              case args of
+                [Type sourceType, _, Type targetType, _] ->
+                  case ( translateCoreTypeToIR sourceType,
+                         translateCoreTypeToIR targetType
+                       ) of
+                    (Just sourceIRType, Just targetIRType) ->
+                      FRound sourceIRType targetIRType : acc
+                    _ -> acc
                 _ -> acc
         _ ->
           let acc1 = translateOutputExprToFunctionContentList context e acc
@@ -490,7 +499,7 @@ functionContentToStack context exprsStack content = case content of
         newExprList = newExpr : exprTail
         exprsStack2 = push newExprList exprsStack1
      in exprsStack2
-  (FFromIntegral typeDef) ->
+  (FCast typeDef) ->
     let (exprList, exprsStack1) = case pop exprsStack of
           Nothing -> error "translateFunctionContent - empty expression stack when converting fromIntegral"
           Just (elist, stack1) -> (elist, stack1)
@@ -498,6 +507,16 @@ functionContentToStack context exprsStack content = case content of
           (e1 : eTail) -> (EParen e1, eTail)
           _ -> error "translateFunctionContent - insufficient operands for fromIntegral"
         newExpr = ECast typeDef expr1
+        newExprList = newExpr : exprTail
+     in push newExprList exprsStack1
+  (FRound sourceType targetType) ->
+    let (exprList, exprsStack1) = case pop exprsStack of
+          Nothing -> error "translateFunctionContent - empty expression stack when converting fromIntegral"
+          Just (elist, stack1) -> (elist, stack1)
+        (expr1, exprTail) = case exprList of
+          (e1 : eTail) -> (EParen e1, eTail)
+          _ -> error "translateFunctionContent - insufficient operands for fromIntegral"
+        newExpr = ERound sourceType targetType expr1
         newExprList = newExpr : exprTail
      in push newExprList exprsStack1
   FCons -> exprsStack

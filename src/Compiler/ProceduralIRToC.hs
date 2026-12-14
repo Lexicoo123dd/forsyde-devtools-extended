@@ -2,7 +2,7 @@ module Compiler.ProceduralIRToC where
 
 import ArgumentsMain (InputType (Predefined, StdIn), Target (PC, PICO2))
 import Compiler.ProceduralIR
-import Compiler.Types (cTypeName, translateLiteral)
+import Compiler.Types (cTypeName, roundingTarget, translateLiteral)
 import Data.List (intercalate)
 import Text.Printf (printf)
 
@@ -89,6 +89,8 @@ translateExpression (EParen expr) =
   "(" ++ translateExpression expr ++ ")"
 translateExpression (ECast typeDef expr) =
   "(" ++ cTypeName typeDef ++ ")(" ++ translateExpression expr ++ ")"
+translateExpression (ERound sourceType targetType expr) =
+  "(" ++ cTypeName targetType ++ ")" ++ roundingTarget sourceType ++ "(" ++ translateExpression expr ++ ")"
 
 translateStatement :: Statement -> String
 translateStatement (SExpr expression) =
@@ -224,7 +226,7 @@ translateProgram (Prog globals) target io includes =
         if includes
           then
             targetText
-              ++ "#include \"include/common.h\"\n#include <stdio.h>\n"
+              ++ "#include \"include/common.h\"\n#include <stdio.h>\n#include <math.h>\n"
               ++ includeInput
               ++ "\n"
               ++ intercalate "\n\n" (map translateGlobal globals)

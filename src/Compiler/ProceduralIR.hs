@@ -26,7 +26,7 @@ module Compiler.ProceduralIR
   )
 where
 
-import Compiler.Types (DataLiteral (..), DataType (..), prettyDataType)
+import Compiler.Types (DataLiteral (..), DataType (..), prettyDataType, roundingTarget)
 import Data.List (intercalate)
 import Text.Printf (printf)
 
@@ -101,6 +101,7 @@ data Expression
   | EPointerAccess Expression String -- expr->string
   | EParen Expression -- (expr)
   | ECast DataType Expression
+  | ERound DataType DataType Expression -- Input type, what to round to, expression to be round
   deriving (Show, Eq)
 
 -- Statements
@@ -196,6 +197,10 @@ prettyType currentType = case currentType of
 
 prettyExpression :: Expression -> String
 prettyExpression (ECast dataType expr) = parens (show dataType) ++ parens (show expr)
+prettyExpression (ERound sourceType targetType expr) =
+  parens (show targetType)
+    ++ roundingTarget sourceType
+    ++ parens (show expr)
 prettyExpression (EVar x) = "EVar" ++ parens (quotes x)
 prettyExpression (ELit lit) = "ELit" ++ parens (show lit)
 prettyExpression (EString s) = "EString" ++ parens (show s)
