@@ -351,10 +351,17 @@ translateOutputExprToFunctionContentList context expr acc =
     App e a ->
       case collectArgs expr of
         (Var varId, args)
-          | let convertFuncName = showPpr (flags context) varId,
-            convertFuncName `elem` ["fromIntegral", "truncate"] ->
+          | showPpr (flags context) varId == "fromIntegral",
+            length args == 2 ->
               case args of
-                [Type _sourceType, _, Type targetType, _] ->
+                [Type _sourceType, Type targetType] ->
+                  case translateCoreTypeToIR targetType of
+                    Just targetIRType -> FCast targetIRType : acc
+                    Nothing -> acc
+                _ -> acc
+          | showPpr (flags context) varId == "truncate" ->
+              case args of
+                [Type _sourceType, _, Type targetType, _, _] ->
                   case translateCoreTypeToIR targetType of
                     Just targetIRType -> FCast targetIRType : acc
                     Nothing -> acc
