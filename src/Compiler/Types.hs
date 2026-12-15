@@ -43,6 +43,7 @@ data DataType
   | TFloat
   | TBool
   | TChar
+  | TStruct String [(String, DataType)]
   | TUnknown
   deriving (Show, Eq, Ord, Generic)
 
@@ -73,6 +74,7 @@ cTypeName TInt = "int"
 cTypeName TFloat = "float"
 cTypeName TBool = "int"
 cTypeName TChar = "char"
+cTypeName (TStruct name _) = ("Struct(" ++ name ++ ")")
 cTypeName TUnknown = error "Compiler.Types.cTypeName: cannot determine C type for TUnknown"
 
 roundingTarget :: DataType -> String
@@ -85,6 +87,7 @@ cUnionField TInt = "Int"
 cUnionField TFloat = "Float"
 cUnionField TBool = "Bool"
 cUnionField TChar = "Char"
+cUnionField (TStruct name _) = name
 cUnionField TUnknown = error "Compiler.Types.cUnionField: cannot access union field for TUnknown"
 
 -- | The @printf@ / @scanf@ format specifier for each 'DataType'.
@@ -93,10 +96,12 @@ cFormatSpecifier TInt = "%d"
 cFormatSpecifier TFloat = "%f"
 cFormatSpecifier TBool = "%d"
 cFormatSpecifier TChar = "%c"
+cFormatSpecifier (TStruct _ _) = "'PLACEHOLDER_STRUCT_SPECIFIER"
 cFormatSpecifier TUnknown = error "Compiler.Types.cFormatSpecifier: cannot format TUnknown"
 
 -- | The full struct/union member declaration line for C (e.g. @"  int Int;"@).
 cUnionMember :: DataType -> String
+cUnionMember (TStruct name _) = " " ++ name ++ " " ++ name ++ ";"
 cUnionMember t = "  " ++ cTypeName t ++ " " ++ cUnionField t ++ ";"
 
 -- | Format specifier directly from a 'DataLiteral'.
@@ -119,6 +124,7 @@ prettyDataType TInt = "IntType"
 prettyDataType TFloat = "FloatType"
 prettyDataType TBool = "BoolType"
 prettyDataType TChar = "CharType"
+prettyDataType (TStruct name _) = ("Struct(" ++ name ++ ")")
 prettyDataType TUnknown = "UnknownType"
 
 -- -----------------------------------------------------------------------------
