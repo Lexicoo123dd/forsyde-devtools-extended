@@ -90,6 +90,7 @@ data Expression
   = EVar String
   | ELit DataLiteral
   | EString String
+  | EChar Char
   | EBinOp BinaryOperator Expression Expression
   | EUnOp UnaryOperator Expression
   | ECall String [Expression] -- string(), simple function call
@@ -112,6 +113,7 @@ data Statement
   | SAssign Expression Expression -- expr = expr;
   | SVarAssign String Expression
   | SArrayDecl Type String [Expression] -- int output[2];
+  | SArrayDef Type String [Expression] Expression -- int output[2] = 3;
   | SArrayAssign String Expression (Maybe String) Expression
   | SScope [Statement]
   | SIf Expression Statement (Maybe Statement)
@@ -204,6 +206,7 @@ prettyExpression (ERound sourceType targetType expr) =
 prettyExpression (EVar x) = "EVar" ++ parens (quotes x)
 prettyExpression (ELit lit) = "ELit" ++ parens (show lit)
 prettyExpression (EString s) = "EString" ++ parens (show s)
+prettyExpression (EChar c) = "EChar" ++ parens (show c)
 prettyExpression (EBinOp bop expressionA expressionB) =
   "EBinOp"
     ++ parens
@@ -303,6 +306,17 @@ prettyStatement (SArrayDecl arrayType name expressions) =
           ++ quotes name
           ++ ", "
           ++ braces (intercalate ", " (map prettyExpression expressions))
+      )
+prettyStatement (SArrayDef arrayType name lhsExpressions rhsExpression) =
+  "SArrayDef"
+    ++ parens
+      ( prettyType arrayType
+          ++ ", "
+          ++ quotes name
+          ++ ", "
+          ++ braces (intercalate ", " (map prettyExpression lhsExpressions))
+          ++ ", "
+          ++ prettyExpression rhsExpression
       )
 prettyStatement (SArrayAssign name index maybeLabel expression) =
   "SArrayAssign"

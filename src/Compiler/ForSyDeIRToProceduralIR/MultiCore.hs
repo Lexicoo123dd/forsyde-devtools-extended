@@ -5,7 +5,7 @@ import Compiler.ForSyDeIR
 import Compiler.ForSyDeIRToProceduralIR.Common
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (ActorInstance, Schedule (..))
-import Compiler.Types (cTypeName)
+import Compiler.Types (cTypeName, prettyDataType)
 import Data.List (nub)
 
 translateMultiCoreProgram :: Schedule -> TranslationContext -> Target -> [IRConstructor] -> [IRFunction] -> [IRId] -> [IRId] -> IRSystem -> Program
@@ -65,6 +65,15 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
           ]
       inputVarDefs = map (\s -> SVarDef (TData TInt) ("i_" ++ show s) (ELit (LInt 0))) coreInputs
       outputVarDecls = map (\s -> SVarDecl (TData (getSignalType context s)) ("output_" ++ show s)) coreOutputs
+      combine s Nothing = Just s
+      combine s (Just acc) = Just (EBinOp Plus s acc)
+      printBufferLen = foldr (\s acc -> combine (signalBufferLen s) acc) Nothing coreOutputs
+      printBufferDecls = case printBufferLen of
+          Nothing -> []
+          Just len -> [
+              SArrayDef (TData TChar) "print_buffer" [EBinOp Plus (EParen len) (ELit (LInt 2))] (EString ""),
+              SVarDef (TData TInt) "print_offset" (ELit (LInt 0))
+            ]
       resetInputStmts = map (\s -> SVarAssign ("i_" ++ show s) (ELit (LInt 0))) coreInputs
       firingStmts =
         concatMap
@@ -84,11 +93,24 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
       returnStmt = case target of
         PC -> SReturn (Just (EVar "NULL"))
         PICO2 -> SReturn Nothing
-      workerBody = SScope (inputVarDefs ++ outputVarDecls ++ [iterLoop, returnStmt])
+      workerBody = SScope (inputVarDefs ++ outputVarDecls ++ printBufferDecls ++ [iterLoop, returnStmt])
       funcName = "run_core_" ++ show coreIdx
    in case target of
         PC -> GFuncDef Nothing (TPointer TVoid) funcName [(TPointer TVoid, "arg")] ([], []) workerBody
         PICO2 -> GFuncDef Nothing TVoid funcName [] ([], []) workerBody
+  where
+    signalBufferLen :: IRId -> Expression
+    signalBufferLen sigId =
+      case lookup sigId (lookupSignals context) of
+        Just (IRSignal _ dataType _ _) ->
+          EBinOp Multiply (EVar ("RATE_OUT_" ++ show sigId)) (ELit (LInt $ dataTypeLength dataType))
+        Nothing -> error ("makeWorkerFunction: signal not found: " ++ show sigId)
+    dataTypeLength :: DataType -> Int
+    dataTypeLength TInt = 12 -- 32-bit signed integer
+    dataTypeLength TFloat = 48 -- 39 digits, 1 decimal point, 6 decimal digits, 1 negative sign
+    dataTypeLength TBool = 2
+    dataTypeLength dataType = error ("makeWorkerFunction: invalid signal dataType: " ++ prettyDataType dataType)
+
 
 makeMultiCoreMain :: TranslationContext -> Schedule -> [(IRId, Int)] -> Target -> Int -> Global
 makeMultiCoreMain context schedule bufferList target numCores =

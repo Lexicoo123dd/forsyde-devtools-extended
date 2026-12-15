@@ -59,10 +59,23 @@ translateType currentType = case currentType of
          )
       ++ ")"
 
+escapeCChar :: Char -> String
+escapeCChar c = case c of
+    '\0' -> "\\0"
+    '\\' -> "\\\\"
+    '\'' -> "\\'"
+    '\n' -> "\\n"
+    '\r' -> "\\r"
+    '\t' -> "\\t"
+    '\b' -> "\\b"
+    '\f' -> "\\f"
+    _    -> [c]
+
 translateExpression :: Expression -> String
 translateExpression (EVar x) = x
 translateExpression (ELit lit) = translateLiteral lit
 translateExpression (EString s) = show s
+translateExpression (EChar c) = "'" ++ escapeCChar c ++ "'"
 translateExpression (EBinOp bop exprA exprB) =
   translateExpression exprA ++ " " ++ translateBinaryOperator bop ++ " " ++ translateExpression exprB
 translateExpression (EUnOp unop@Increment expr) =
@@ -112,6 +125,13 @@ translateStatement (SArrayDecl arrayType name expressions) =
     ++ " "
     ++ name
     ++ concatMap (\expr -> "[" ++ translateExpression expr ++ "]") expressions
+    ++ ";"
+translateStatement (SArrayDef arrayType name lhsExpressions rhsExpression) =
+  translateType arrayType
+    ++ " "
+    ++ name
+    ++ concatMap (\expr -> "[" ++ translateExpression expr ++ "]") lhsExpressions
+    ++ " = " ++ translateExpression rhsExpression
     ++ ";"
 translateStatement (SArrayAssign name index maybeLabel expression) =
   let theLabel = case maybeLabel of

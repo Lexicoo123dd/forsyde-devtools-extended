@@ -72,13 +72,18 @@ def run_cmd(cmd, cwd=None, timeout=120, print_output=False):
 def populate_input_header(input_header_path: Path, model_stem: str, num_iterations: int = 100):
     """Populate input.h with deterministic non-zero test tokens for num_iterations."""
     content = input_header_path.read_text()
-    rates = {}
-    for match in re.finditer(r"#define\s+RATE_(\w+)\s+(\d+)", content):
+    rates_in = {}
+    for match in re.finditer(r"#define\s+RATE_IN_(\w+)\s+(\d+)", content):
         sig_id = match.group(1)
-        rates[sig_id] = int(match.group(2))
+        rates_in[sig_id] = int(match.group(2))
 
-    if not rates:
+    if not rates_in:
         return
+
+    rates_out = {}
+    for match in re.finditer(r"#define\s+RATE_OUT_(\w+)\s+(\d+)", content):
+        sig_id = match.group(1)
+        rates_out[sig_id] = int(match.group(2))
 
     types = {}
     pattern = (
@@ -102,7 +107,7 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
         f"/* Static pseudo-random input token vectors for {num_iterations} iterations */",
     ]
 
-    for sig_id, rate in rates.items():
+    for sig_id, rate in rates_in.items():
         c_type = types.get(sig_id)
 
         if c_type is None:
@@ -137,11 +142,15 @@ def populate_input_header(input_header_path: Path, model_stem: str, num_iteratio
                 f"for signal {sig_id}"
             )
 
-        lines.append(f"#define RATE_{sig_id} {rate}")
+        lines.append(f"#define RATE_IN_{sig_id} {rate}")
         lines.append(
             f"static const {c_type} input_{sig_id}"
-            f"[NUM_ITERATIONS * RATE_{sig_id}] = {{ {token_str} }};"
+            f"[NUM_ITERATIONS * RATE_IN_{sig_id}] = {{ {token_str} }};"
         )
+        lines.append("")
+
+    for sig_id, rate in rates_out.items():
+        lines.append(f"#define RATE_OUT_{sig_id} {rate}")
         lines.append("")
 
     lines.append("#endif // INPUT_H\n")
