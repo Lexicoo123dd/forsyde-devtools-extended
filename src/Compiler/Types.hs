@@ -74,7 +74,7 @@ cTypeName TInt = "int"
 cTypeName TFloat = "float"
 cTypeName TBool = "int"
 cTypeName TChar = "char"
-cTypeName (TStruct name _) = ("Struct(" ++ name ++ ")")
+cTypeName (TStruct name _) = name
 cTypeName TUnknown = error "Compiler.Types.cTypeName: cannot determine C type for TUnknown"
 
 roundingTarget :: DataType -> String
@@ -101,7 +101,6 @@ cFormatSpecifier TUnknown = error "Compiler.Types.cFormatSpecifier: cannot forma
 
 -- | The full struct/union member declaration line for C (e.g. @"  int Int;"@).
 cUnionMember :: DataType -> String
-cUnionMember (TStruct name _) = " " ++ name ++ " " ++ name ++ ";"
 cUnionMember t = "  " ++ cTypeName t ++ " " ++ cUnionField t ++ ";"
 
 -- | Format specifier directly from a 'DataLiteral'.
