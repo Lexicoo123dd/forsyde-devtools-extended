@@ -46,6 +46,7 @@ data FunctionContent
   | FMultiply
   | FDiv
   | FFromIntegral DataType
+  | FFieldAccess String
   | FNegate
   | FEqual
   | FNotEqual
@@ -391,9 +392,13 @@ translateOutputExprToFunctionContentList context expr acc =
       "not" -> FLogicalNot : acc
       "!" -> FLogicalNot : acc
       "negateInt#" -> FNegate : acc
-      _ -> case lookup (IRVar varId) (functionVariables context) of
-        Just _ -> FVar varId : acc
-        Nothing -> acc
+      _
+        | isId varId && isRecordSelector varId ->
+          FFieldAccess (getOccString varId) : acc
+        | otherwise -> 
+          case lookup (IRVar varId) (functionVariables context) of
+            Just _ -> FVar varId : acc
+            Nothing -> acc
     Lit i -> case coreLiteralToIR i of
       Just irLit -> FLit irLit : acc
       Nothing -> acc
@@ -515,3 +520,13 @@ functionContentToStack context exprsStack content = case content of
         newExprList = newExpr : exprTail
         exprsStack2 = push newExprList exprsStack1
      in exprsStack2
+  (FFieldAccess field) -> 
+    let (exprList, exprsStack1) = case pop exprsStack of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        (expr1, exprTail) = case exprList of
+          (e1 : eTail) -> (e1, eTail)
+          _ -> error ("translateFunctionContent - insufficient operands for field access: " ++ field)
+        newExpr = EMemberAccess expr1 field
+        newExprList = newExpr : exprTail
+      in push newExprList exprsStack1

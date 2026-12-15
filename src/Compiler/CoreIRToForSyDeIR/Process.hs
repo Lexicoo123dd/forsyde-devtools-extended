@@ -32,6 +32,7 @@ import GHC.Plugins
 translateCoreExpr :: TranslationContext -> CoreBndr -> CoreExpr -> Either String TranslationContext
 translateCoreExpr context' binder expr'
   | isInternalGHCBinder (getOccString binder) = pure context'
+  | isRecordSelector binder = pure context'
   | otherwise =
       let (n, expr1) = stripLams 0 expr'
           (context, expr2) = case expr1 of

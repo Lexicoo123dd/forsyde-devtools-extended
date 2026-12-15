@@ -8,10 +8,11 @@ import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (ActorInstance, Schedule (..))
 
 translateMultiCoreProgram :: Schedule -> TranslationContext -> Target -> [IRConstructor] -> [IRFunction] -> [IRId] -> [IRId] -> IRSystem -> Program
-translateMultiCoreProgram schedule initialContext target constructors functionList inputList outputList _irSystem =
+translateMultiCoreProgram schedule initialContext target constructors functionList inputList outputList irSystem =
   let schedMatrix = schedPerCore schedule
       bufferList = schedBufferSizes schedule
       numCores = length schedMatrix
+      structGlobals = translateStructs irSystem
       -- Multi-core uses Predefined input mode with input.h
       context1 = foldl' translateIRConstructor initialContext constructors
       context2 = foldl' (translateIRFunctionToGlobals constructors) context1 functionList
@@ -25,7 +26,7 @@ translateMultiCoreProgram schedule initialContext target constructors functionLi
         ]
       -- 3. Multi-core main()
       mainFunc = makeMultiCoreMain context1 schedule bufferList target numCores
-   in Prog (globalBufferDecls ++ reverse (initFunctions context2) ++ workerFunctions ++ [mainFunc] ++ reverse (functions context2))
+   in Prog (structGlobals ++ globalBufferDecls ++ reverse (initFunctions context2) ++ workerFunctions ++ [mainFunc] ++ reverse (functions context2))
 
 makeWorkerFunction :: TranslationContext -> [ActorInstance] -> Int -> Target -> [IRId] -> [IRId] -> Global
 makeWorkerFunction context coreFirings coreIdx target inputList outputList =

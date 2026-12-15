@@ -5,6 +5,7 @@ module Compiler.ForSyDeIRToProceduralIR.Common
     translateActorType,
     translateIRFunctionToGlobals,
     translateIRConstructor,
+    translateStructs,
   )
 where
 
@@ -14,6 +15,7 @@ import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..))
 import Compiler.Types (cFormatSpecifier, cUnionField, literalFormatSpecifier, translateLiteral)
+import Data.List (nubBy) 
 import GHC (DynFlags)
 
 -- | The `TranslationContext` is a data type which is used to pass around
@@ -182,18 +184,11 @@ translateIRConstructor initialContext constructor = case constructor of
                     (EBinOp Less (EVar "i") (ELit (LInt (bufferSize))))
                     (SExpr (EUnOp Increment (EVar "i")))
                     ( SScope
-                        [ SVarAssign
-                            "status"
-                            ( ECall
-                                "scanf"
-                                [ EString (cFormatSpecifier (getSignalType initialContext signalId)),
-                                  EReference
-                                    ( EMemberAccess
-                                        (EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i"))
-                                        (cUnionField (getSignalType initialContext signalId))
-                                    )
-                                ]
-                            )
+                        [ SVarAssign "status" (ECall "scanf" [EString spec, EReference expr])
+                        | (expr, spec) <-
+                          flattenFieldAccesses
+                            (EMemberAccess (EArrayAccess (EVar ("input_" ++ show signalId)) (EVar "i")) (cUnionField (getSignalType initialContext signalId)))
+                            (getSignalType initialContext signalId)
                         ]
                     )
                 breakIfStmt = SIf (EBinOp Less (EVar "status") (ELit (LInt 1))) (SScope [SBreak]) Nothing
@@ -244,9 +239,13 @@ translateIRConstructor initialContext constructor = case constructor of
                   -- outputs to standard out.
                   scopeStmt =
                     SScope
-                      [ SExpr (ECall "read_token" [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))]),
-                        SExpr (ECall "printf" [EString (cFormatSpecifier (getSignalType initialContext signalId) ++ " "), EVar ("output_" ++ show signalId ++ "." ++ (cUnionField (getSignalType initialContext signalId)))])
-                      ]
+                      ( SExpr (ECall "read_token" [EVar $ show signalId, EReference (EVar ("output_" ++ show signalId))])
+                        : [ SExpr (ECall "printf" [EString (spec ++ " "), expr])
+                          | (expr, spec) <- 
+                            flattenFieldAccesses 
+                              (EMemberAccess (EVar ("output_" ++ show signalId)) (cUnionField (getSignalType initialContext signalId)))
+                              (getSignalType initialContext signalId)
+                          ])
                   forStmt =
                     SFor
                       (SVarDef (TData TInt) "i" (ELit (LInt 0)))
@@ -258,3 +257,40 @@ translateIRConstructor initialContext constructor = case constructor of
             else
               acc
 
+-- | Collects all unique `TStruct` types from signals and functions in an
+-- `IRSystem` (ordered so nested field structs precede outer structs) and
+-- converts them to Procedural IR `GStruct` globals.
+translateStructs :: IRSystem -> [Global]  -- BLATANTLY AI, SHOULD DOUBLE CHECK
+translateStructs (IRSystem _ _ irSignals irFunctions) =
+  let signalTypes = [sigType | IRSignal _ sigType _ _ <- irSignals]
+      funcTypes =
+        [ ty
+        | IRFunction _ _ (inTypes, outTypes) <- irFunctions,
+          ty <- inTypes ++ outTypes
+        ]
+
+      -- Post-order traversal ensures nested structs are emitted before outer structs
+      collectStructs :: DataType -> [(String, [(String, DataType)])]
+      collectStructs (TStruct name fields) =
+        concatMap (collectStructs . snd) fields ++ [(name, fields)]
+      collectStructs _ = []
+
+      uniqueStructs =
+        nubBy
+          (\(nameA, _) (nameB, _) -> nameA == nameB)
+          (concatMap collectStructs (signalTypes ++ funcTypes))
+
+      -- Note tuple order swap: TStruct has (fieldName, DataType), GStruct has (Type, fieldName)
+      toGStruct :: (String, [(String, DataType)]) -> Global
+      toGStruct (name, fields) =
+        GStruct name [(TData fieldType, fieldName) | (fieldName, fieldType) <- fields]
+   in map toGStruct uniqueStructs
+
+-- | Flattens a DataType access expression into primitive leaf (memberExpr, formatSpec) pairs.
+-- For primitives: [(baseExpr, "%d")]
+-- For structs:    [(baseExpr.field1, "%d"), (baseExpr.nested.field2, "%f"), ...]
+flattenFieldAccesses :: Expression -> DataType -> [(Expression, String)]
+flattenFieldAccesses baseExpr dataType = 
+  case dataType of
+    (TStruct _ fields) -> concatMap (\(fieldName, fieldType) -> flattenFieldAccesses (EMemberAccess baseExpr fieldName) fieldType) fields
+    primType -> [(baseExpr, cFormatSpecifier primType)]

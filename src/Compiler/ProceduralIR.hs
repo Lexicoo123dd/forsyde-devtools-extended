@@ -437,7 +437,7 @@ prettyGlobal global = case global of
       (prettyExpression expression)
   GStruct structId fields ->
     printf
-      "GStruct(%s {\n%s})"
+      "GStruct(%s {%s})"
       (quotes structId)
       (intercalate ",\n" (map prettyParam fields))
 

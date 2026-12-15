@@ -72,7 +72,7 @@ cTypeName :: DataType -> String
 cTypeName TInt = "int"
 cTypeName TFloat = "float"
 cTypeName TBool = "int"
-cTypeName (TStruct name _) = ("Struct(" ++ name ++ ")")
+cTypeName (TStruct name _) = ("struct " ++ name)
 cTypeName TUnknown = error "Compiler.Types.cTypeName: cannot determine C type for TUnknown"
 
 -- | The field name inside the generated C union (e.g. @token.Int@, @token.Float@).
@@ -93,7 +93,6 @@ cFormatSpecifier TUnknown = error "Compiler.Types.cFormatSpecifier: cannot forma
 
 -- | The full struct/union member declaration line for C (e.g. @"  int Int;"@).
 cUnionMember :: DataType -> String
-cUnionMember (TStruct name _) = " " ++ name ++ " " ++ name ++ ";"
 cUnionMember t = "  " ++ cTypeName t ++ " " ++ cUnionField t ++ ";"
 
 -- | Format specifier directly from a 'DataLiteral'.

@@ -3,7 +3,7 @@ module Compiler.ProceduralIRToC where
 import ArgumentsMain (InputType (Predefined, StdIn), Target (PC, PICO2))
 import Compiler.ProceduralIR
 import Compiler.Types (DataType (..), cTypeName, cUnionMember, translateLiteral)
-import Data.List (intercalate, nub)
+import Data.List (intercalate, nub, partition)
 import Text.Printf (printf)
 
 indent :: String -> String
@@ -202,9 +202,9 @@ translateGlobal global = case global of
       (translateExpression expression)
   GStruct structId fields ->
     printf
-      "%s {\n%s};"
-      (structId)
-      (intercalate ",\n" (map translateParam fields))
+      "struct %s {\n%s};"
+      structId
+      (indent (unlines (map ((++ ";") . translateParam) fields)))
 
 translateProgram :: Program -> Target -> InputType -> Bool -> String
 translateProgram (Prog globals) target io includes =
@@ -214,6 +214,16 @@ translateProgram (Prog globals) target io includes =
       includeInput = case io of
         StdIn -> ""
         Predefined -> "#include \"input.h\"\n"
+
+      -- Used to identify GStruct
+      isStruct (GStruct _ _) = True
+      isStruct _ = False
+      (structGlobals, otherGlobals) = partition isStruct globals
+      -- Break out GStruct from globals list if exists
+      structString =
+        if null structGlobals
+          then ""
+          else intercalate "\n\n" (map translateGlobal structGlobals) ++ "\n"
 
       functionTypes =
         [ (functionName, types)
@@ -239,11 +249,12 @@ translateProgram (Prog globals) target io includes =
         if includes
           then
             targetText
+              ++ structString -- Has to be defined before token in case that it is used as a type of token
               ++ unionString
               ++ "#include \"include/common.h\"\n#include <stdio.h>\n"
               ++ includeInput
               ++ "\n"
-              ++ intercalate "\n\n" (map translateGlobal globals)
+              ++ intercalate "\n\n" (map translateGlobal otherGlobals)
           else
             intercalate "\n\n" (map translateGlobal globals)
    in (outputProgram ++ "\n")

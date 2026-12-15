@@ -7,14 +7,15 @@ import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..), recordToFlatSchedule)
 
 translateSingleCoreProgram :: Schedule -> TranslationContext -> IRSystem -> Program
-translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outputList) constructors _signalList functionList) = do
+translateSingleCoreProgram schedule initialContext (irSystem@(IRSystem (_inputList, _outputList) constructors _signalList functionList)) = do
   let scheduleList = recordToFlatSchedule schedule
       bufferList = schedBufferSizes schedule
+      structGlobals = translateStructs irSystem
       context1 = foldl' translateIRConstructor initialContext constructors
       context2 = foldl' (translateBuffer schedule) context1 bufferList
       context3 = foldl' (translateIRFunctionToGlobals constructors) context2 functionList
       main = translateContextToMain context3 scheduleList
-   in Prog (reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
+   in Prog (structGlobals ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
 
 -- | Translates a component of the buffer size list provided by the SDF
 -- scheduler into an io token statment, initialisation statement, and freeing
