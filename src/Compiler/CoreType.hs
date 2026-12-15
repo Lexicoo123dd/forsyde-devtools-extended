@@ -6,6 +6,8 @@ module Compiler.CoreType
 where
 
 import Compiler.Types
+import GHC.Core.Multiplicity (scaledThing)
+import GHC.Core.Type
 import GHC.Plugins
 
 -- | A function type can contain multiple function arrows,
@@ -51,6 +53,18 @@ translateCoreTypeToIR ty =
     Just (tyCon, [elementType])
       | tyCon == listTyCon ->
           translateCoreTypeToIR elementType
+    Just (tyCon, _args)
+      | isAlgTyCon tyCon ->
+          case tyConDataCons tyCon of
+            [dataCon] | not (null (dataConFieldLabels dataCon)) -> do
+              let structName = getOccString tyCon
+                  fieldNames = map (getOccString . flSelector) (dataConFieldLabels dataCon)
+                  fieldTys = map scaledThing (dataConOrigArgTys dataCon)
+              irFieldTypes <- mapM translateCoreTypeToIR fieldTys
+              let structFields = zip fieldNames irFieldTypes
+
+              Just (TStruct structName structFields)
+            _ -> Nothing
     _ -> Nothing
 
 -- | Extracts the output data types from a GHC Core type.
