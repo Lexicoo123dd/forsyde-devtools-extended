@@ -7,12 +7,13 @@ A small research report on mulitcore algorithm selection is written, `have a ref
 
 The original algorithm for generating code from SDF (Synchronous Data Flow) models written in ForSyDe can be found in this [paper](https://www.icas.org/icas_archive/ICAS2022/data/papers/ICAS2022_0604_paper.pdf).
 
+For quickly testing out the tool, see the [quick start](docs/User/quick-start.md) guide.
 
 ## What it can do
-- Compile down a subest of ForSyDe Shallow into C code, see more [extended language features]()...
+- Compile down a subset of ForSyDe Shallow into C code, see more [extended language features]()...
 - Compile into mulitcore C code, for 2 platforms (RP2350 and unix system) [mulitcore]()...
 - Generate ForSyDeIO file (.fiodl) that can be used by applications such as IDeSyDe [fiodl]()...
-- Visualize the the system with different options, such as schedule, mulitcore or single core, [visualize]()...
+- Visualise the the system with different options, such as schedule, mulitcore or single core, [visualize]()...
 - `Something more?`
 
 ## Compiler and LSP installation
@@ -26,7 +27,7 @@ stack install
 ```
 
 <!-- This installs the compiler and LSP to `~/.local/bin`. Make sure this directory is in your shell path. Check by running `echo $PATH`. If it is not included, add `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration file. Then reinitialise your terminal shell. If you have successfully installed the devtools in your shell's path, you should be able to run the following commands: -->
-After the compiler is installed run either of these commans in the root of the project:
+After the compiler is installed run either of these commands in the root of the project:
 ```
 stack exec forsyde-compiler-exe -- --help
 stack exec forsyde-lsp-exe -- --help
@@ -46,11 +47,11 @@ code --install-extension forsyde-vscode-extension-0.1.0.vsix
 cd ..
 ```
 
-For more information on how to setup and use the visualiser VSCode extension provided by the ForSyDe DevTools project, refer to the [user guide](docs/user-guide.md).
+For more information on how to setup and use the visualiser VSCode extension provided by the ForSyDe DevTools project, refer to the [user guide](docs/User/user-guide.md).
 
 ## How to use
 
-See the [user guide](docs/User/user-guide.md) for more information on how to use the compiler
+See the [user guide](docs/User/user-guide.md) for more information on how to use the compiler.
 
 ## Contributing
 <!-- To contribute to the project we recommend using Nix to setup your Haskell development environment. You can install Nix onto your system with the following instructions at [nixos.org](https://nixos.org/download/). This project makes use of nix flakes which need to be manually enabled by adding the following to your `nix.conf`:
@@ -77,7 +78,7 @@ For more information about contributing refer to our contribution [docs](docs/co
 - Mohammad Afif Ramadhan
 - Sebastian Thaeron
 - Zicong Zhang
-### 20206
+### 2026
 - Shuchang Hu
 - Fredrik Kis
 - Alexander Lundvall
