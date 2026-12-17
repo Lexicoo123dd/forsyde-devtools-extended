@@ -5,7 +5,7 @@
 Procedural IR is a set of data structures representing C code abstract syntax, used for translating ForSyDe IR and C code generation. It is adapted from the Cigrid Abstract Syntax Tree, with modification and simplification to improve expressiveness and readability.
 
 ## Design principles
-The original Cigrid AST was designed to represent C programs with a focus on precise, unambiguous translation into low-level or assembly-like representations. In contrast, Procedural IR focuses on reconstructing the syntatic structure of C code in a structured form suitable for C code generation. To achieve this goal, several modification and simplification are introduced from the original Cigrid AST to improve expressiveness. While a pure token stream is also enough for generating C code, an AST structure has better readability and extendability for complex code structures.
+The original Cigrid AST was designed to represent C programs with a focus on precise, unambiguous translation into low-level or assembly-like representations. In contrast, Procedural IR focuses on reconstructing the syntactic structure of C code in a structured form suitable for C code generation. To achieve this goal, several modification and simplification are introduced from the original Cigrid AST to improve expressiveness. While a pure token stream is also enough for generating C code, an AST structure has better readability and extendability for complex code structures.
 
 It is important to note that this IR contains some syntax that are redundant from a formal C syntax perspective. For example, the distinction between `ECall` (from Cigrid) and `ECallExpr` (added), or the various assignment forms like `SVarAssign` `SArrayAssign`(from Cigrid), and `SAssign`(added), represent semantically equivalent concepts in C syntax. This AST is not suitable for a conventional C compiler because these redundancies would create serious ambiguity issues. However, since this representation serves as a tool for C code generation in a simpler manner, such duplications do not pose problems and instead provide flexibility in code construction.
 
@@ -82,7 +82,7 @@ data Type
 
 C types supported by Procedural IR include:
 
-* Primitive types (`TData`,`void`), Is just the type defintion from the type file. 
+* Primitive types (`TData`,`void`), Is just the type definition from the type file. 
 * Struct types (`struct Type`)
 * Pointers and references (`Type*`, `Type&`)
 * Function pointers (`ReturnType (*func)(ParamTypes)`)

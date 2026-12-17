@@ -79,7 +79,7 @@ Scheduling can be:
 - Dynamic, using a runtime scheduler (e.g., RTOS).
 - Static, determined at compile time, allowing for efficient bare-metal execution.
 
-ForSyDe Devtools implement, static scheduling. There are two static schedules to choose from:
+ForSyDe DevTools implements static scheduling. There are two static schedules to choose from:
 - PASS – Periodic Admissible Sequential Schedule (for single processors)
 - PAPS – Periodic Admissible Parallel Schedule (for parallel systems)
 
@@ -101,7 +101,7 @@ The IR is heavily inspired by the Cigrid Language Reference Manual created by Da
 The documentation of Procedural IR in ForSyDe DevTools can be found in [Procedural IR](Compiler/procedural-ir.md) documentation.
 
 ### C Code
-C code generation is the last step in the compiler. The generated C code is a structural pretty printed from of Procedural IR. The generation also depends on the C code templates and libraries which are described in [c-code Templates](Compiler/c-code-templates.md) documentation.
+C code generation is the last step in the compiler. The generated C code is a structural pretty printed form of Procedural IR. The generation also depends on the C code templates and libraries which are described in [c-code Templates](Compiler/c-code-templates.md) documentation.
 
 ## Visualiser
 The Visualiser continues from the ForSyDe Intermediate Representation,
@@ -147,8 +147,8 @@ In summary:
     - Labels are centered inside the shape
 - Delay elements are filled circles (ellipses) with a radius of 12
 - Edges
-    - Shape is a rounded polyline with a bendradius of 4.
-    - Labels are placed along the middle of the edge, except for
+    - Shape is a rounded polyline with a bend radius of 4.
+    - Labels are placed along the middle of the edge, except
         for global input and output edges which have none.
     - The Client layout version of KLighD-VSCode currently does not have a built-in
         rendering for directed edges. Edge direction is indicated by a Unicode

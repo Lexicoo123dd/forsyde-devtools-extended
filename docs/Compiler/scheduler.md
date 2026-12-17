@@ -47,8 +47,8 @@ prettySchedule :: IRSystem -> Schedule -> String
 
 Both scheduling algorithms use the common SDF analysis and share the
 same schedule representation. Strategy-specific logic is kept in the
-corresponding module. Therfore it is easy to add another scheduling solution on this architecture,
-just add a new stratgey and make implement it. 
+corresponding module. Therefore it is easy to add another scheduling solution on this architecture,
+just add a new strategy and implement it. 
 
 ## 3. Common SDF Infrastructure
 
@@ -165,7 +165,7 @@ list of `Edge`s.
     - Legal self-loops (prod == cons) are retained but do not contribute to the topology matrix
 
 ### 3.5 Topology Matrix and Repetition Vector Generation
-- Generate the Topology Matrix from the input actors a nd edges
+- Generate the Topology Matrix from the input actors and edges
   - Self-loops are treated as zero rows in the matrix (do not affect the matrix)
 - Calculate nullspace of the matrix and approximate to minimum integer
 - Verify the approximated repetition vector

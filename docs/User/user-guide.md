@@ -49,9 +49,9 @@ Available options:
   -h,--help                Show this help text
 ```
 
-By default reutrn all the generated files in the folder `output`, except `--stdout` that dumps the result to stdout. C ouputs are handled differently from the other output formats. 
+By default return all the generated files in the folder `output`, except `--stdout` that dumps the result to stdout. C outputs are handled differently from the other output formats. 
 ### Other formats
-All other formats follows this pattern (if no name is specifed), `output/output-format/file_name.output-format`. So the `.fir` of example `SDF_example_001.hs` is placed in `output/forsyde-ir/SDF_example_001.fir`. If a name is given (`-o`) then only the `file_name` is changed.
+All other formats follows this pattern (if no name is specified), `output/output-format/file_name.output-format`. So the `.fir` of example `SDF_example_001.hs` is placed in `output/forsyde-ir/SDF_example_001.fir`. If a name is given (`-o`) then only the `file_name` is changed.
 
 ### C
 C output is handled differently because it requires includes, so a *project* is created. This includes everything that is needed to compile the C code, including a makefile. The *project* folder is defined as `output/project_name`, and by default it is the compiled file name (e.g `output/SDF_example_001/`). The output flag outputs the C-file according to:
@@ -59,7 +59,7 @@ C output is handled differently because it requires includes, so a *project* is 
 - `-o test_1.c` -> `output/test_1/test_1.c`
 - `-o test_1/test_2.c` -> `output/test_1/test_2.c` (this way multiple C-files can be generated in the same project)
 
-A makefile is also generated in the project with the appropiate flags. `make` will compile all C-files, or a specific file can be compiled with `make <filename>`.
+A makefile is also generated in the project with the appropriate flags. `make` will compile all C-files, or a specific file can be compiled with `make <filename>`.
 
 ### PICO 
 <span style="color: red; font-size: 24px;">**NEEDS TO BE CHECKED (Noah)!**<br></span>
@@ -111,7 +111,7 @@ Usage: forsyde-lsp-exe [--tcp | --stdio] [-a|--address IP] [-p|--port PORT]
   Run a ForSyDe LSP
 
 Available options:
-  --tcp                    Protocol communcation over TCP (default)
+  --tcp                    Protocol communication over TCP (default)
   --stdio                  Protocol communication over standard input/output
   -a,--address IP          Host IP
   -p,--port PORT           Host TCP Port
@@ -133,7 +133,7 @@ it:
 code --extensionDevelopmentPath=$PWD/vscode-ext
 ```
 
-When the langauge server is run on an input file directly it outputs the JSON
+When the language server is run on an input file directly it outputs the JSON
 message which would be sent to the language client when the model is
 visualised (with some small differences).
 
@@ -189,17 +189,17 @@ The following is a set of programmer restrictions which limit what the compiler 
     ```
 - The keyword `undefined` is not supported
   Example: 
-  ```
+  ``` Haskell
     add :: [Int] -> [Int] -> [Int]
     add x y = undefined
   ```
   Or
-  ```
+  ``` Haskell
     a_a :: Signal Int -> Signal Int -> Signal Int
     a_a s_1 s_2 = actor21SDF (1, 1) 1 undefined s_1 s_2
   ```
   Or
-  ```
+  ``` Haskell
     a_a = actor21SDF (1, 1) 1 undefined
   ```
 - Only signals are allowed inside the system.
@@ -240,11 +240,11 @@ The following is a set of programmer restrictions which limit what the compiler 
 
 # What is supported
 
-- *Generic types system*. All types are not immedialy supported, and needs to be added. Currently only **Int, Float and Bool** are supported right now. 
-- **If** statments are supported, that inlcudes **Case** (see [examples](../../examples/model/SDF_if_examples/)). 
+- *Generic types system*. All types are not immediately supported, and needs to be added. Currently only **Int, Float and Bool** are supported right now. (Adding more should not be too hard though, see [types](../Compiler/types.md) for more details)
+- **If** statements are supported, that includes **Case** (see [examples](../../examples/model/SDF_if_examples/)). 
 - Supported operators are **Relational (<, <=, >, >= , ==, !=(/=))** (see [examples](../../examples/model/SDF_relational_examples/)) and **Logical (&&, ||, not)** (see [examples](../../examples/model/SDF_logical_examples/)), basic **Arithmetic (+, \*, div(integer div), /(float div), -, )**
 - Haskell code into **GHCore**, **ForSyDeIR**,**ProceduralIR**,**ForSyDeIO**,**ForSyDeIRJSON**,**Schedule**
-- Mulitcore ...
-- ForSyDeIO ...
+- Can generate multicore code, [README](../../README.md) in root gives an example of this. The flags have been detailed above (**MAYBE A MORE DETAILED EXAMPLE OF ALL THE FLAGS FOR THIS?**) and more technical details can be [here](../Compiler/scheduler.md) 
+- Generation `.fiodl` files can be done with the `--output-forsyde-io` flag, these files should be used as input for programs such as `IdeSyDe`. 
 - Visualizer things ...
 - 

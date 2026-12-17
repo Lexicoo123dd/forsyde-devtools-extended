@@ -1,6 +1,6 @@
 # Testing Documentation
 
-There are a few different testing frameworks used for hasell, including
+There are a few different testing frameworks used for Haskell, including
 QuickCheck, HUnit, and Hspec among others.
 
 [QuickCheck](https://www.cse.chalmers.se/~rjmh/QuickCheck/manual.html)

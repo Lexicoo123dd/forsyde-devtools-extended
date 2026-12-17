@@ -127,7 +127,7 @@ For a supported primitive signal type, the intended flow is:
 2. **ForSyDeIR**
    - The recognised type is stored as a `DataType` on an `IRSignal` or in an `IRFunction` input/output type list.
 3. **ForSyDeIR to ProceduralIR**
-   - The `C` types defined in ProceduralIR is just a `TData` of type `DataType`, so a `TInt` is defined as `(TData TInt)`, the entire type systems uses `DataType` instead of mulitple different systems that needs to be translated. 
+   - The `C` types defined in ProceduralIR is just a `TData` of type `DataType`, so a `TInt` is defined as `(TData TInt)`, the entire type systems uses `DataType` instead of multiple different systems that needs to be translated. 
 4. **Core function translation**
    - `Compiler.CoreIRToProceduralIR` uses `DataLiteral` for literals (`FLit DataLiteral`, then `ELit lit`).
    - It uses `cUnionField` to select the token union member when reading input tokens and writing output tokens.
