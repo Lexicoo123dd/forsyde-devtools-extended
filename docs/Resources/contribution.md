@@ -101,24 +101,34 @@ incoming responses other than from latest request.
 
 ## Development environment
 
-### Prerequisites
+### Standard setup (Stack)
 
-- [Nix](https://nixos.org/download.html) (multi-user or single-user installation)
+This project uses `stack` (with GHC `9.10.3`) to build and run the compiler and LSP. We recommend installing `stack` via [`ghcup`](https://www.haskell.org/ghcup/install/) or your system's package manager.
 
-### Setup
+From the root of the repository:
 
-1. Install Nix by following the instructions at <https://nixos.org/download.html>
+```bash
+stack build
+```
 
-2. Enter the development environment:
+You can also run the test suite with:
+
+```bash
+stack test
+```
+
+### Optional: Nix setup
+
+If you prefer using Nix, you can install [Nix](https://nixos.org/download.html) and enter the development environment with:
 
 ```bash
 nix-shell
 ```
 
-3. You now have all required dependencies available in your environment.
-
 ### Adding Dependencies
-Dependencies for the compiler that take the form of a Haskell package should be added using cabal under the `build-depends:` of `common-options` in the [forsyde-devtools.cabal](../../forsyde-devtools.cabal) file. The Nix flake reads this cabal file and the dependency will be downloaded when you next enter the development environment using `nix develop`. Any development and non-Haskell build dependencies should be added directly to the Nix flake under `buildInputs` in the [flake.nix](../../flake.nix) file. Search for dependencies package name in `nixpkgs` using [search.nixos.org](https://search.nixos.org/packages).
+Dependencies for the compiler that take the form of a Haskell package should be added under `build-depends:` of `common-options` in [forsyde-devtools.cabal](../../forsyde-devtools.cabal) (and `extra-deps` in [stack.yaml](../../stack.yaml) if the package is not in the configured Stackage snapshot).
+
+If you are using the optional Nix flake, it reads [forsyde-devtools.cabal](../../forsyde-devtools.cabal) and downloads Haskell dependencies when you enter the environment with `nix develop`. Any non-Haskell build dependencies for Nix should be added under `buildInputs` in [flake.nix](../../flake.nix) (search `nixpkgs` using [search.nixos.org](https://search.nixos.org/packages)).
 
 ## Continuous Integration
 
@@ -129,8 +139,7 @@ There are two relevant features we are using for this project:
 
 ### Local git hooks
 
-These need to be copied into your local `.git/hooks` directory.
-If you use the nix environment, this is done automatically, but otherwise:
+Copy the hooks into your local `.git/hooks` directory (if you use the optional Nix environment, this is done automatically):
 
 ```bash
 cp -r ./.githooks/. ./.git/hooks
