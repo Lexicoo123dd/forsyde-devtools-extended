@@ -25,7 +25,7 @@ data IRSystem = IRSystem ([IRId], [IRId]) [IRConstructor] [IRSignal] [IRFunction
 
 ## Pretty Printing
 The pretty printing for the ForSyDe IR is also defined under `src/ForSyDeIR.hs`. A summary is provided below. Note that whitespace should be ignored. The pretty printing for `ActorType` is the same as the type it represents.
-- `constructor`: `IRDelay(delayId, {Liteal_type x}, { tokens })`, `IRActor(actorID, actorType, functionId)`
+- `constructor`: `IRDelay(delayId, {Literal_type x}, { tokens })`, `IRActor(actorID, actorType, functionId)`
 - `signal`: `IRSignal(signalId, type ,(sourceId, sourceRate), (targetId, targetRate))`
 - `function`: `IRFunction(functionId, [ function ], ([Type], [Type]))`
 - `system`: `IRSystem(({ inputIds }, { outputIds }), { constructors }, { signals }, { functions } )`

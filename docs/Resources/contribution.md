@@ -44,7 +44,7 @@ git push origin work/feature
    E.g. if you contributed actor11SDF, you should separate the commits for e.g. the ForSyDeIR and the code generation.
 
 2. Do the feature work in your own fork. You should also include at least one new test,
-    see [Testing Documenation](testing.md) for more information.
+    see [Testing Documentation](testing.md) for more information.
 
 3. Check that tests for other modules still complete successfully.
     If there are failing tests which are *expected* to fail as a result of your work,
@@ -118,7 +118,7 @@ nix-shell
 3. You now have all required dependencies available in your environment.
 
 ### Adding Dependencies
-Dependencies for the compiler that take the form of a Haskell package should be added using cabal under the `build-depends:` of `common-options` in the [forsyde-devtools.cabal](../forsyde-devtools.cabal) file. The Nix flake reads this cabal file and the dependency will be downloaded when you next enter the development environment using `nix develop`. Any development and non-Haskell build dependencies should be added directly to the Nix flake under `buildInputs` in the [flake.nix](../flake.nix) file. Search for dependencies package name in `nixpkgs` using [search.nixos.org](https://search.nixos.org/packages).
+Dependencies for the compiler that take the form of a Haskell package should be added using cabal under the `build-depends:` of `common-options` in the [forsyde-devtools.cabal](../../forsyde-devtools.cabal) file. The Nix flake reads this cabal file and the dependency will be downloaded when you next enter the development environment using `nix develop`. Any development and non-Haskell build dependencies should be added directly to the Nix flake under `buildInputs` in the [flake.nix](../../flake.nix) file. Search for dependencies package name in `nixpkgs` using [search.nixos.org](https://search.nixos.org/packages).
 
 ## Continuous Integration
 
