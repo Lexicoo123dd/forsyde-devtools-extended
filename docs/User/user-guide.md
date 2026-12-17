@@ -187,12 +187,7 @@ The following is a set of programmer restrictions which limit what the compiler 
       s_out = d_1 s_in
     d_1 = delaySDF [0]
     ```
-- The keyword `undefined` is not supported
-  Example: 
-  ``` Haskell
-    add :: [Int] -> [Int] -> [Int]
-    add x y = undefined
-  ```
+- The keyword `undefined` is not supported for inline cases, such as: 
   Or
   ``` Haskell
     a_a :: Signal Int -> Signal Int -> Signal Int
@@ -201,6 +196,11 @@ The following is a set of programmer restrictions which limit what the compiler 
   Or
   ``` Haskell
     a_a = actor21SDF (1, 1) 1 undefined
+  ```
+  But works for cases like this, here the function is still defined but the content is undefined (this generates C code but that code does not compile):
+  ``` Haskell
+    add :: [Int] -> [Int] -> [Int]
+    add x y = undefined
   ```
 - Only signals are allowed inside the system.
     Example of unallowed pattern:
