@@ -18,9 +18,7 @@ module Compiler.Types
 
     -- * Target C Code Generation Helpers
     cTypeName,
-    cUnionField,
     cFormatSpecifier,
-    cUnionMember,
     translateLiteral,
     roundingTarget,
     -- * Formatting & Pretty Printing
@@ -43,7 +41,7 @@ data DataType
   | TFloat
   | TBool
   | TChar
-  | TStruct String [(String, DataType)]
+  | TStruct String [(DataType, String)]
   | TUnknown
   deriving (Show, Eq, Ord, Generic)
 
@@ -81,27 +79,14 @@ roundingTarget :: DataType -> String
 roundingTarget TFloat = "nearbyintf"
 roundingTarget _ = ""
 
--- | The field name inside the generated C union (e.g. @token.Int@, @token.Float@).
-cUnionField :: DataType -> String
-cUnionField TInt = "Int"
-cUnionField TFloat = "Float"
-cUnionField TBool = "Bool"
-cUnionField TChar = "Char"
-cUnionField (TStruct name _) = name
-cUnionField TUnknown = error "Compiler.Types.cUnionField: cannot access union field for TUnknown"
-
 -- | The @printf@ / @scanf@ format specifier for each 'DataType'.
 cFormatSpecifier :: DataType -> String
 cFormatSpecifier TInt = "%d"
 cFormatSpecifier TFloat = "%f"
 cFormatSpecifier TBool = "%d"
 cFormatSpecifier TChar = "%c"
-cFormatSpecifier (TStruct _ _) = "'PLACEHOLDER_STRUCT_SPECIFIER"
+cFormatSpecifier (TStruct _ _) = error "Compiler.Types.cFormatSpecifier: should not reach, handled by flattenFieldAccesses in Common.hs"
 cFormatSpecifier TUnknown = error "Compiler.Types.cFormatSpecifier: cannot format TUnknown"
-
--- | The full struct/union member declaration line for C (e.g. @"  int Int;"@).
-cUnionMember :: DataType -> String
-cUnionMember t = "  " ++ cTypeName t ++ " " ++ cUnionField t ++ ";"
 
 -- | Format specifier directly from a 'DataLiteral'.
 literalFormatSpecifier :: DataLiteral -> String

@@ -301,31 +301,24 @@ translateIRConstructor initialContext constructor = case constructor of
 -- | Collects all unique `TStruct` types from signals and functions in an
 -- `IRSystem` (ordered so nested field structs precede outer structs) and
 -- converts them to Procedural IR `GStruct` globals.
-translateStructs :: IRSystem -> [Global]  -- BLATANTLY AI, SHOULD DOUBLE CHECK
+translateStructs :: IRSystem -> [Global]
 translateStructs (IRSystem _ _ irSignals irFunctions) =
-  let signalTypes = [sigType | IRSignal _ sigType _ _ <- irSignals]
-      funcTypes =
-        [ ty
-        | IRFunction _ _ (inTypes, outTypes) <- irFunctions,
-          ty <- inTypes ++ outTypes
-        ]
-
-      -- Post-order traversal ensures nested structs are emitted before outer structs
-      collectStructs :: DataType -> [(String, [(String, DataType)])]
+  map toGStruct
+    . nubBy (\a b -> fst a == fst b)
+    $ concatMap collectStructs dataTypes
+   where
+      dataTypes =
+        [sigType | IRSignal _ sigType _ _ <- irSignals]
+        ++ [ty | IRFunction _ _ (ins, outs) <- irFunctions, ty <- ins ++ outs]
+      -- Helper to collect all structs
+      collectStructs :: DataType -> [(String, [(DataType, String)])]
       collectStructs (TStruct name fields) =
-        concatMap (collectStructs . snd) fields ++ [(name, fields)]
+        concatMap (collectStructs . fst) fields ++ [(name, fields)]
       collectStructs _ = []
-
-      uniqueStructs =
-        nubBy
-          (\(nameA, _) (nameB, _) -> nameA == nameB)
-          (concatMap collectStructs (signalTypes ++ funcTypes))
-
-      -- Note tuple order swap: TStruct has (fieldName, DataType), GStruct has (Type, fieldName)
-      toGStruct :: (String, [(String, DataType)]) -> Global
+      -- GStruct constructor. Note that TStruct and GStruct have inverted field/name.
+      toGStruct :: (String, [(DataType, String)]) -> Global
       toGStruct (name, fields) =
-        GStruct name [(TData fieldType, fieldName) | (fieldName, fieldType) <- fields]
-   in map toGStruct uniqueStructs
+        GStruct name [(TData fieldType, fieldName) | (fieldType, fieldName) <- fields]
 
 -- | Flattens a DataType access expression into primitive leaf (memberExpr, formatSpec) pairs.
 -- For primitives: [(baseExpr, "%d")]
@@ -333,5 +326,5 @@ translateStructs (IRSystem _ _ irSignals irFunctions) =
 flattenFieldAccesses :: Expression -> DataType -> [(Expression, String)]
 flattenFieldAccesses baseExpr dataType = 
   case dataType of
-    (TStruct _ fields) -> concatMap (\(fieldName, fieldType) -> flattenFieldAccesses (EMemberAccess baseExpr fieldName) fieldType) fields
+    (TStruct _ fields) -> concatMap (\(fieldType, fieldName) -> flattenFieldAccesses (EMemberAccess baseExpr fieldName) fieldType) fields
     primType -> [(baseExpr, cFormatSpecifier primType)]

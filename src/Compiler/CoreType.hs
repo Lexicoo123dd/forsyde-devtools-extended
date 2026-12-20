@@ -61,7 +61,7 @@ translateCoreTypeToIR ty =
                   fieldNames = map (getOccString . flSelector) (dataConFieldLabels dataCon)
                   fieldTys = map scaledThing (dataConOrigArgTys dataCon)
               irFieldTypes <- mapM translateCoreTypeToIR fieldTys
-              let structFields = zip fieldNames irFieldTypes
+              let structFields = zip irFieldTypes fieldNames
 
               Just (TStruct structName structFields)
             _ -> Nothing

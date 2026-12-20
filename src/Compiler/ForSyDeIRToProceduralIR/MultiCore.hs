@@ -110,6 +110,7 @@ makeWorkerFunction context coreFirings coreIdx target inputList outputList =
     dataTypeLength TInt = 12 -- 32-bit signed integer
     dataTypeLength TFloat = 48 -- 39 digits, 1 decimal point, 6 decimal digits, 1 negative sign
     dataTypeLength TBool = 2
+    dataTypeLength (TStruct _ fields) = sum (map (dataTypeLength . fst) fields)
     dataTypeLength dataType = error ("makeWorkerFunction: invalid signal dataType: " ++ prettyDataType dataType)
 
 

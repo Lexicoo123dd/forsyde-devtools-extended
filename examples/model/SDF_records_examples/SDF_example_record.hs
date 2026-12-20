@@ -3,9 +3,10 @@ module SDF_example_record where
 import ForSyDe.Shallow
 
 -- Test Struct
-data Test = Test
-    { valX :: Int, valY :: Int
-    }
+data Test = Test { 
+    valX :: Int, 
+    valY :: Int
+}
 
 -- Netlist
 system :: Signal Test -> Signal Int

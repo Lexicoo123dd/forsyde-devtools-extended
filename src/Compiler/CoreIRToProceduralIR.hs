@@ -47,6 +47,7 @@ data FunctionContent
   | FCast DataType
   | FRound DataType DataType
   | FFieldAccess String
+  | FRecordCon String [String]
   | FNegate
   | FEqual
   | FNotEqual
@@ -412,6 +413,10 @@ translateOutputExprToFunctionContentList context expr acc =
       _
         | isId varId && isRecordSelector varId ->
           FFieldAccess (getOccString varId) : acc
+        | isId varId, Just dc <- isDataConId_maybe varId, not (null (dataConFieldLabels dc)) ->
+          let structName = getOccString (dataConTyCon dc)
+              fieldNames = map (getOccString . flSelector) (dataConFieldLabels dc)
+            in FRecordCon structName fieldNames : acc
         | otherwise -> 
           case lookup (IRVar varId) (functionVariables context) of
             Just _ -> FVar varId : acc
@@ -556,3 +561,13 @@ functionContentToStack context exprsStack content = case content of
         newExpr = EMemberAccess expr1 field
         newExprList = newExpr : exprTail
       in push newExprList exprsStack1
+  (FRecordCon name fields) ->
+    let (exprList, exprsStack1) = case pop exprsStack of
+          Nothing -> error "translateFunctionContent - empty expression stack when popping"
+          Just (elist, stack1) -> (elist, stack1)
+        numFields = length fields
+        (fieldExprs, exprTail) = splitAt numFields exprList
+      in if length fieldExprs < numFields
+        then error ("translateFunctionContent - insufficient operands for record constructor: " ++ name)
+        else let newExpr = EStructLit name (zip fields fieldExprs)
+          in push (newExpr : exprTail) exprsStack1

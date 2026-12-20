@@ -104,6 +104,8 @@ translateExpression (ECast typeDef expr) =
   "(" ++ cTypeName typeDef ++ ")(" ++ translateExpression expr ++ ")"
 translateExpression (ERound sourceType targetType expr) =
   "(" ++ cTypeName targetType ++ ")" ++ roundingTarget sourceType ++ "(" ++ translateExpression expr ++ ")"
+translateExpression (EStructLit name fields) =
+  "(" ++ name ++ "){" ++ intercalate ", " (map (\(fieldName, expr) -> "." ++ fieldName ++ " = " ++ translateExpression expr) fields) ++ "}"
 
 translateStatement :: Statement -> String
 translateStatement (SExpr expression) =
