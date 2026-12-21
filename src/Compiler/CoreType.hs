@@ -2,13 +2,17 @@ module Compiler.CoreType
   ( splitFunctionType,
     translateCoreTypeToIR,
     extractOutputTypes,
+    collectExprTypes,
   )
 where
 
 import Compiler.Types
+import Data.Generics (listify)
+import Data.Maybe (mapMaybe)
 import GHC.Core.Multiplicity (scaledThing)
 import GHC.Core.Type
 import GHC.Plugins
+import qualified Distribution.TestSuite as AST
 
 -- | A function type can contain multiple function arrows,
 -- for example: Float -> Int -> Bool.
@@ -95,3 +99,14 @@ extractOutputTypes ty =
           extractOutputTypes elementType
     _ ->
       fmap (: []) (translateCoreTypeToIR ty)
+
+-- | Helper for extracting DataTypes from GHC core AST.
+-- Used specifically for the edge case where type does not
+-- appear in signal nor in top-level signature.
+collectExprTypes :: CoreExpr -> [DataType]
+collectExprTypes expr =
+  [ ty
+  | v <- listify isId expr,
+    let (args, res) = splitFunctionType (varType v),
+    ty <- mapMaybe translateCoreTypeToIR (res : args)
+  ]

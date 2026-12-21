@@ -29,6 +29,7 @@ where
 
 import Data.Aeson (ToJSON (..), Value (String), object, (.=))
 import qualified Data.Text as Text
+import Data.List (intercalate)
 import GHC.Generics (Generic)
 
 -- -----------------------------------------------------------------------------
@@ -54,6 +55,7 @@ data DataLiteral
   = LInt Int
   | LFloat Float
   | LBool Bool
+  | LStruct String [(DataLiteral, String)]
   deriving (Show, Eq, Generic)
 
 -- | Determine the 'DataType' of any given 'DataLiteral'.
@@ -61,6 +63,7 @@ typeOfLiteral :: DataLiteral -> DataType
 typeOfLiteral (LInt _) = TInt
 typeOfLiteral (LFloat _) = TFloat
 typeOfLiteral (LBool _) = TBool
+typeOfLiteral (LStruct name fields) = TStruct name [(typeOfLiteral lit, fieldName) | (lit, fieldName) <- fields]
 
 -- -----------------------------------------------------------------------------
 -- C Code Generation Mappings
@@ -97,6 +100,11 @@ translateLiteral :: DataLiteral -> String
 translateLiteral (LInt n) = show n
 translateLiteral (LFloat f) = show f
 translateLiteral (LBool b) = if b then "1" else "0"
+translateLiteral (LStruct name fields) =
+  "(" ++ name ++ "){"
+    ++ intercalate ", " ["." ++ fieldName ++ " = " ++ translateLiteral lit | (lit, fieldName) <- fields]
+    ++ "}"
+
 
 -- -----------------------------------------------------------------------------
 -- Pretty Printing
@@ -125,3 +133,9 @@ instance ToJSON DataLiteral where
     object ["type" .= ("Float" :: Text.Text), "value" .= toJSON f]
   toJSON (LBool b) =
     object ["type" .= ("Bool" :: Text.Text), "value" .= toJSON b]
+  toJSON (LStruct name fields) =
+    object
+      [ "type" .= ("Struct" :: Text.Text)
+      , "name" .= name
+      , "fields" .= [object ["name" .= fieldName, "value" .= toJSON lit] | (lit, fieldName) <- fields]
+      ]

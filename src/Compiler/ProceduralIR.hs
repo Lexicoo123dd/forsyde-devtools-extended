@@ -103,7 +103,7 @@ data Expression
   | EParen Expression -- (expr)
   | ECast DataType Expression
   | ERound DataType DataType Expression -- Input type, what to round to, expression to be round
-  | EStructLit String [(String, Expression)]
+  | EStruct String [(String, Expression)]
   deriving (Show, Eq)
 
 -- Statements
@@ -265,8 +265,8 @@ prettyExpression (EPointerAccess expression field) =
       )
 prettyExpression (EParen expression) =
   "EParen" ++ parens (prettyExpression expression)
-prettyExpression (EStructLit name fields) =
-  "EStructLit" ++ parens (quotes name ++ ", " ++ braces (intercalate ", " (map (\(field, expr) -> parens (quotes field ++ ", " ++ prettyExpression expr)) fields)))
+prettyExpression (EStruct name fields) =
+  "EStruct" ++ parens (quotes name ++ ", " ++ braces (intercalate ", " (map (\(field, expr) -> parens (quotes field ++ ", " ++ prettyExpression expr)) fields)))
 
 prettyStatement :: Statement -> String
 prettyStatement (SExpr expression) =

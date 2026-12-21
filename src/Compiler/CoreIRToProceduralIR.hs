@@ -569,5 +569,5 @@ functionContentToStack context exprsStack content = case content of
         (fieldExprs, exprTail) = splitAt numFields exprList
       in if length fieldExprs < numFields
         then error ("translateFunctionContent - insufficient operands for record constructor: " ++ name)
-        else let newExpr = EStructLit name (zip fields fieldExprs)
+        else let newExpr = EStruct name (zip fields fieldExprs)
           in push (newExpr : exprTail) exprsStack1

@@ -12,6 +12,7 @@ where
 
 import ArgumentsMain (InputType (..), Runs, StrategyType (..))
 import Compiler.CoreIRToProceduralIR (translateIRFunction)
+import Compiler.CoreType (collectExprTypes)
 import Compiler.ForSyDeIR
 import Compiler.ProceduralIR
 import Compiler.Scheduler.Common (Schedule (..))
@@ -303,22 +304,19 @@ translateIRConstructor initialContext constructor = case constructor of
 -- converts them to Procedural IR `GStruct` globals.
 translateStructs :: IRSystem -> [Global]
 translateStructs (IRSystem _ _ irSignals irFunctions) =
-  map toGStruct
-    . nubBy (\a b -> fst a == fst b)
-    $ concatMap collectStructs dataTypes
+  [ GStruct name [(TData ty, fName) | (ty, fName) <- fields]
+    | (name, fields) <- nubBy (\a b -> fst a == fst b) (concatMap collectStructs dataTypes)
+    ]
    where
       dataTypes =
         [sigType | IRSignal _ sigType _ _ <- irSignals]
         ++ [ty | IRFunction _ _ (ins, outs) <- irFunctions, ty <- ins ++ outs]
+        ++ [ty | IRFunction _ (Just expr) _ <- irFunctions, ty <- collectExprTypes expr]
       -- Helper to collect all structs
       collectStructs :: DataType -> [(String, [(DataType, String)])]
       collectStructs (TStruct name fields) =
         concatMap (collectStructs . fst) fields ++ [(name, fields)]
       collectStructs _ = []
-      -- GStruct constructor. Note that TStruct and GStruct have inverted field/name.
-      toGStruct :: (String, [(DataType, String)]) -> Global
-      toGStruct (name, fields) =
-        GStruct name [(TData fieldType, fieldName) | (fieldType, fieldName) <- fields]
 
 -- | Flattens a DataType access expression into primitive leaf (memberExpr, formatSpec) pairs.
 -- For primitives: [(baseExpr, "%d")]
