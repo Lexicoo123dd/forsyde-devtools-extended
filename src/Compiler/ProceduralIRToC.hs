@@ -3,7 +3,7 @@ module Compiler.ProceduralIRToC where
 import ArgumentsMain (InputType (Predefined, StdIn), Target (PC, PICO2))
 import Compiler.ProceduralIR
 import Compiler.Types (cTypeName, roundingTarget, translateLiteral)
-import Data.List (intercalate)
+import Data.List (intercalate, partition)
 import Text.Printf (printf)
 
 indent :: String -> String
@@ -104,6 +104,8 @@ translateExpression (ECast typeDef expr) =
   "(" ++ cTypeName typeDef ++ ")(" ++ translateExpression expr ++ ")"
 translateExpression (ERound sourceType targetType expr) =
   "(" ++ cTypeName targetType ++ ")" ++ roundingTarget sourceType ++ "(" ++ translateExpression expr ++ ")"
+translateExpression (EStruct name fields) =
+  "(" ++ name ++ "){" ++ intercalate ", " (map (\(fieldName, expr) -> "." ++ fieldName ++ " = " ++ translateExpression expr) fields) ++ "}"
 
 translateStatement :: Statement -> String
 translateStatement (SExpr expression) =
@@ -224,9 +226,10 @@ translateGlobal global = case global of
       (translateExpression expression)
   GStruct structId fields ->
     printf
-      "%s {\n%s};"
-      (structId)
-      (intercalate ",\n" (map translateParam fields))
+      "typedef struct %s {\n%s} %s;"
+      structId
+      (indent (unlines (map ((++ ";") . translateParam) fields)))
+      structId
   GMacroCall name arguments ->
     printf
       "%s(%s)"
@@ -242,14 +245,25 @@ translateProgram (Prog globals) target io includes =
         StdIn -> ""
         Predefined -> "#include \"input.h\"\n"
 
+      -- Used to identify GStruct
+      isStruct (GStruct _ _) = True
+      isStruct _ = False
+      (structGlobals, otherGlobals) = partition isStruct globals
+      -- Break out GStruct from globals list if exists
+      structString =
+        if null structGlobals
+          then ""
+          else intercalate "\n\n" (map translateGlobal structGlobals) ++ "\n"
+  
       outputProgram =
         if includes
           then
             targetText
               ++ "#include \"include/common.h\"\n#include <stdio.h>\n#include <math.h>\n"
+              ++ structString
               ++ includeInput
               ++ "\n"
-              ++ intercalate "\n\n" (map translateGlobal globals)
+              ++ intercalate "\n\n" (map translateGlobal otherGlobals)
           else
             intercalate "\n\n" (map translateGlobal globals)
    in (outputProgram ++ "\n")

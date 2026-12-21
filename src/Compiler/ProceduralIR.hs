@@ -103,6 +103,7 @@ data Expression
   | EParen Expression -- (expr)
   | ECast DataType Expression
   | ERound DataType DataType Expression -- Input type, what to round to, expression to be round
+  | EStruct String [(String, Expression)]
   deriving (Show, Eq)
 
 -- Statements
@@ -264,6 +265,8 @@ prettyExpression (EPointerAccess expression field) =
       )
 prettyExpression (EParen expression) =
   "EParen" ++ parens (prettyExpression expression)
+prettyExpression (EStruct name fields) =
+  "EStruct" ++ parens (quotes name ++ ", " ++ braces (intercalate ", " (map (\(field, expr) -> parens (quotes field ++ ", " ++ prettyExpression expr)) fields)))
 
 prettyStatement :: Statement -> String
 prettyStatement (SExpr expression) =
@@ -443,7 +446,7 @@ prettyGlobal global = case global of
       (prettyExpression expression)
   GStruct structId fields ->
     printf
-      "GStruct(%s {\n%s})"
+      "GStruct(%s {%s})"
       (quotes structId)
       (intercalate ",\n" (map prettyParam fields))
   GMacroCall name arguments ->

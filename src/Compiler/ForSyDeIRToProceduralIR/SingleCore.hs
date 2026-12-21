@@ -9,9 +9,10 @@ import Compiler.Types (cTypeName)
 import Data.List (nub)
 
 translateSingleCoreProgram :: Schedule -> TranslationContext -> IRSystem -> Program
-translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outputList) constructors _signalList functionList) = do
+translateSingleCoreProgram schedule initialContext (irSystem@(IRSystem (_inputList, _outputList) constructors _signalList functionList)) = do
   let scheduleList = recordToFlatSchedule schedule
       bufferList = schedBufferSizes schedule
+      structGlobals = translateStructs irSystem
       context1 = foldl' translateIRConstructor initialContext constructors
       context2 = foldl' (translateBuffer schedule) context1 bufferList
       context3 = foldl' (translateIRFunctionToGlobals constructors) context2 functionList
@@ -31,7 +32,7 @@ translateSingleCoreProgram schedule initialContext (IRSystem (_inputList, _outpu
         map (\t -> GMacroCall "DEFINE_BUFFER" [TIdent (cTypeName t ++ "buf"), TData t]) uniqueTypes
       actorFunctions =
         nub $ map (\(rates, name, types) -> GMacroCall ("DEFINE_ACTOR_" ++ rates) ([TIdent name] ++ types)) (actorNames context3)
-   in Prog (bufferDefintions ++ actorFunctions ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
+   in Prog (structGlobals ++ bufferDefintions ++ actorFunctions ++ reverse (initFunctions context3) ++ [main] ++ reverse (functions context3))
 
 -- | Translates a component of the buffer size list provided by the SDF
 -- scheduler into an io token statment, initialisation statement, and freeing

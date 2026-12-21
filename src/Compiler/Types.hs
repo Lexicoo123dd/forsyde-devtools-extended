@@ -18,9 +18,7 @@ module Compiler.Types
 
     -- * Target C Code Generation Helpers
     cTypeName,
-    cUnionField,
     cFormatSpecifier,
-    cUnionMember,
     translateLiteral,
     roundingTarget,
     -- * Formatting & Pretty Printing
@@ -31,6 +29,7 @@ where
 
 import Data.Aeson (ToJSON (..), Value (String), object, (.=))
 import qualified Data.Text as Text
+import Data.List (intercalate)
 import GHC.Generics (Generic)
 
 -- -----------------------------------------------------------------------------
@@ -43,6 +42,7 @@ data DataType
   | TFloat
   | TBool
   | TChar
+  | TStruct String [(DataType, String)]
   | TUnknown
   deriving (Show, Eq, Ord, Generic)
 
@@ -55,6 +55,7 @@ data DataLiteral
   = LInt Int
   | LFloat Float
   | LBool Bool
+  | LStruct String [(DataLiteral, String)]
   deriving (Show, Eq, Generic)
 
 -- | Determine the 'DataType' of any given 'DataLiteral'.
@@ -62,6 +63,7 @@ typeOfLiteral :: DataLiteral -> DataType
 typeOfLiteral (LInt _) = TInt
 typeOfLiteral (LFloat _) = TFloat
 typeOfLiteral (LBool _) = TBool
+typeOfLiteral (LStruct name fields) = TStruct name [(typeOfLiteral lit, fieldName) | (lit, fieldName) <- fields]
 
 -- -----------------------------------------------------------------------------
 -- C Code Generation Mappings
@@ -73,19 +75,12 @@ cTypeName TInt = "int"
 cTypeName TFloat = "float"
 cTypeName TBool = "int"
 cTypeName TChar = "char"
+cTypeName (TStruct name _) = name
 cTypeName TUnknown = error "Compiler.Types.cTypeName: cannot determine C type for TUnknown"
 
 roundingTarget :: DataType -> String
 roundingTarget TFloat = "nearbyintf"
 roundingTarget _ = ""
-
--- | The field name inside the generated C union (e.g. @token.Int@, @token.Float@).
-cUnionField :: DataType -> String
-cUnionField TInt = "Int"
-cUnionField TFloat = "Float"
-cUnionField TBool = "Bool"
-cUnionField TChar = "Char"
-cUnionField TUnknown = error "Compiler.Types.cUnionField: cannot access union field for TUnknown"
 
 -- | The @printf@ / @scanf@ format specifier for each 'DataType'.
 cFormatSpecifier :: DataType -> String
@@ -93,11 +88,8 @@ cFormatSpecifier TInt = "%d"
 cFormatSpecifier TFloat = "%f"
 cFormatSpecifier TBool = "%d"
 cFormatSpecifier TChar = "%c"
+cFormatSpecifier (TStruct _ _) = error "Compiler.Types.cFormatSpecifier: should not reach, handled by flattenFieldAccesses in Common.hs"
 cFormatSpecifier TUnknown = error "Compiler.Types.cFormatSpecifier: cannot format TUnknown"
-
--- | The full struct/union member declaration line for C (e.g. @"  int Int;"@).
-cUnionMember :: DataType -> String
-cUnionMember t = "  " ++ cTypeName t ++ " " ++ cUnionField t ++ ";"
 
 -- | Format specifier directly from a 'DataLiteral'.
 literalFormatSpecifier :: DataLiteral -> String
@@ -108,6 +100,11 @@ translateLiteral :: DataLiteral -> String
 translateLiteral (LInt n) = show n
 translateLiteral (LFloat f) = show f
 translateLiteral (LBool b) = if b then "1" else "0"
+translateLiteral (LStruct name fields) =
+  "(" ++ name ++ "){"
+    ++ intercalate ", " ["." ++ fieldName ++ " = " ++ translateLiteral lit | (lit, fieldName) <- fields]
+    ++ "}"
+
 
 -- -----------------------------------------------------------------------------
 -- Pretty Printing
@@ -119,6 +116,7 @@ prettyDataType TInt = "IntType"
 prettyDataType TFloat = "FloatType"
 prettyDataType TBool = "BoolType"
 prettyDataType TChar = "CharType"
+prettyDataType (TStruct name _) = ("Struct(" ++ name ++ ")")
 prettyDataType TUnknown = "UnknownType"
 
 -- -----------------------------------------------------------------------------
@@ -135,3 +133,9 @@ instance ToJSON DataLiteral where
     object ["type" .= ("Float" :: Text.Text), "value" .= toJSON f]
   toJSON (LBool b) =
     object ["type" .= ("Bool" :: Text.Text), "value" .= toJSON b]
+  toJSON (LStruct name fields) =
+    object
+      [ "type" .= ("Struct" :: Text.Text)
+      , "name" .= name
+      , "fields" .= [object ["name" .= fieldName, "value" .= toJSON lit] | (lit, fieldName) <- fields]
+      ]

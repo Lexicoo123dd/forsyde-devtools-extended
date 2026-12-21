@@ -18,6 +18,7 @@ module Compiler.CoreIRToForSyDeIR.Process (translateCoreExpr) where
 import Compiler.CoreIRToForSyDeIR.Context
 import Compiler.CoreIRToForSyDeIR.Function
 import Compiler.ForSyDeIR
+import Data.List
 import GHC.Core
 import GHC.Plugins
 
@@ -29,67 +30,77 @@ import GHC.Plugins
 -- NOTE: This function needs to be updated with new pattern matches for
 -- translation to support additional process constructors.
 translateCoreExpr :: TranslationContext -> CoreBndr -> CoreExpr -> Either String TranslationContext
-translateCoreExpr context' binder expr' =
-  let (n, expr1) = stripLams 0 expr'
-      (context, expr2) = case expr1 of
-        Let (NonRec bn be) e -> (createFunction context' bn be, e)
-        Let _ e -> (context', e)
-        _ -> (context', expr1)
-      expr = maybe expr' id (stripApps n expr2)
-   in case expr of
-        -- ForSyDe-Shallow SDF
-        App (App (Var i) _) _
-          | IRVar i == IRString "delaySDF" -> pure $ createDelaySDF context binder expr
-        App (App (App (App (App (Var i) _) _) _) _) _
-          | IRVar i == IRString "actor11SDF" -> createActorSDF context Actor11 binder expr
-        App (App (App (App (App (App (Var i) _) _) _) _) _) _
-          | IRVar i == IRString "actor12SDF" -> createActorSDF context Actor12 binder expr
-          | IRVar i == IRString "actor21SDF" -> createActorSDF context Actor21 binder expr
-        App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor13SDF" -> createActorSDF context Actor13 binder expr
-          | IRVar i == IRString "actor22SDF" -> createActorSDF context Actor22 binder expr
-          | IRVar i == IRString "actor31SDF" -> createActorSDF context Actor31 binder expr
-        App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor14SDF" -> createActorSDF context Actor14 binder expr
-          | IRVar i == IRString "actor23SDF" -> createActorSDF context Actor23 binder expr
-          | IRVar i == IRString "actor32SDF" -> createActorSDF context Actor32 binder expr
-          | IRVar i == IRString "actor41SDF" -> createActorSDF context Actor41 binder expr
-        App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor24SDF" -> createActorSDF context Actor24 binder expr
-          | IRVar i == IRString "actor33SDF" -> createActorSDF context Actor33 binder expr
-          | IRVar i == IRString "actor42SDF" -> createActorSDF context Actor42 binder expr
-        App (App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor34SDF" -> createActorSDF context Actor34 binder expr
-          | IRVar i == IRString "actor43SDF" -> createActorSDF context Actor43 binder expr
-        App (App (App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor44SDF" -> createActorSDF context Actor44 binder expr
-        -- ForSyDe-Atom SDF
-        App (App (Var i) _) _
-          | IRVar i == IRString "delay" -> pure $ createDelaySDF context binder expr
-        App (App (App (Var i) _) _) _
-          | IRVar i == IRString "actor11" -> createActorSDF context Actor11 binder expr
-        App (App (App (App (Var i) _) _) _) _
-          | IRVar i == IRString "actor12" -> createActorSDF context Actor12 binder expr
-          | IRVar i == IRString "actor21" -> createActorSDF context Actor21 binder expr
-        App (App (App (App (App (Var i) _) _) _) _) _
-          | IRVar i == IRString "actor13" -> createActorSDF context Actor13 binder expr
-          | IRVar i == IRString "actor22" -> createActorSDF context Actor22 binder expr
-          | IRVar i == IRString "actor31" -> createActorSDF context Actor31 binder expr
-        App (App (App (App (App (App (Var i) _) _) _) _) _) _
-          | IRVar i == IRString "actor14" -> createActorSDF context Actor14 binder expr
-          | IRVar i == IRString "actor23" -> createActorSDF context Actor23 binder expr
-          | IRVar i == IRString "actor32" -> createActorSDF context Actor32 binder expr
-          | IRVar i == IRString "actor41" -> createActorSDF context Actor41 binder expr
-        App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor24" -> createActorSDF context Actor24 binder expr
-          | IRVar i == IRString "actor33" -> createActorSDF context Actor33 binder expr
-          | IRVar i == IRString "actor42" -> createActorSDF context Actor42 binder expr
-        App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor34" -> createActorSDF context Actor34 binder expr
-          | IRVar i == IRString "actor43" -> createActorSDF context Actor43 binder expr
-        App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _
-          | IRVar i == IRString "actor44" -> createActorSDF context Actor44 binder expr
-        _ -> pure $ createFunction context binder expr
+translateCoreExpr context' binder expr'
+  | isInternalGHCBinder (getOccString binder) = pure context'
+  | isRecordSelector binder = pure context'
+  | otherwise =
+      let (n, expr1) = stripLams 0 expr'
+          (context, expr2) = case expr1 of
+            Let (NonRec bn be) e
+              | isInternalGHCBinder (getOccString bn) -> (context', e)
+              | otherwise -> (createFunction context' bn be, e)
+            Let _ e -> (context', e)
+            _ -> (context', expr1)
+          expr = maybe expr' id (stripApps n expr2)
+       in case expr of
+            -- ForSyDe-Shallow SDF
+            App (App (Var i) _) _
+              | IRVar i == IRString "delaySDF" -> pure $ createDelaySDF context binder expr
+            App (App (App (App (App (Var i) _) _) _) _) _
+              | IRVar i == IRString "actor11SDF" -> createActorSDF context Actor11 binder expr
+            App (App (App (App (App (App (Var i) _) _) _) _) _) _
+              | IRVar i == IRString "actor12SDF" -> createActorSDF context Actor12 binder expr
+              | IRVar i == IRString "actor21SDF" -> createActorSDF context Actor21 binder expr
+            App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor13SDF" -> createActorSDF context Actor13 binder expr
+              | IRVar i == IRString "actor22SDF" -> createActorSDF context Actor22 binder expr
+              | IRVar i == IRString "actor31SDF" -> createActorSDF context Actor31 binder expr
+            App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor14SDF" -> createActorSDF context Actor14 binder expr
+              | IRVar i == IRString "actor23SDF" -> createActorSDF context Actor23 binder expr
+              | IRVar i == IRString "actor32SDF" -> createActorSDF context Actor32 binder expr
+              | IRVar i == IRString "actor41SDF" -> createActorSDF context Actor41 binder expr
+            App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor24SDF" -> createActorSDF context Actor24 binder expr
+              | IRVar i == IRString "actor33SDF" -> createActorSDF context Actor33 binder expr
+              | IRVar i == IRString "actor42SDF" -> createActorSDF context Actor42 binder expr
+            App (App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor34SDF" -> createActorSDF context Actor34 binder expr
+              | IRVar i == IRString "actor43SDF" -> createActorSDF context Actor43 binder expr
+            App (App (App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor44SDF" -> createActorSDF context Actor44 binder expr
+            -- ForSyDe-Atom SDF
+            App (App (Var i) _) _
+              | IRVar i == IRString "delay" -> pure $ createDelaySDF context binder expr
+            App (App (App (Var i) _) _) _
+              | IRVar i == IRString "actor11" -> createActorSDF context Actor11 binder expr
+            App (App (App (App (Var i) _) _) _) _
+              | IRVar i == IRString "actor12" -> createActorSDF context Actor12 binder expr
+              | IRVar i == IRString "actor21" -> createActorSDF context Actor21 binder expr
+            App (App (App (App (App (Var i) _) _) _) _) _
+              | IRVar i == IRString "actor13" -> createActorSDF context Actor13 binder expr
+              | IRVar i == IRString "actor22" -> createActorSDF context Actor22 binder expr
+              | IRVar i == IRString "actor31" -> createActorSDF context Actor31 binder expr
+            App (App (App (App (App (App (Var i) _) _) _) _) _) _
+              | IRVar i == IRString "actor14" -> createActorSDF context Actor14 binder expr
+              | IRVar i == IRString "actor23" -> createActorSDF context Actor23 binder expr
+              | IRVar i == IRString "actor32" -> createActorSDF context Actor32 binder expr
+              | IRVar i == IRString "actor41" -> createActorSDF context Actor41 binder expr
+            App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor24" -> createActorSDF context Actor24 binder expr
+              | IRVar i == IRString "actor33" -> createActorSDF context Actor33 binder expr
+              | IRVar i == IRString "actor42" -> createActorSDF context Actor42 binder expr
+            App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor34" -> createActorSDF context Actor34 binder expr
+              | IRVar i == IRString "actor43" -> createActorSDF context Actor43 binder expr
+            App (App (App (App (App (App (App (App (App (Var i) _) _) _) _) _) _) _) _) _
+              | IRVar i == IRString "actor44" -> createActorSDF context Actor44 binder expr
+            _ -> pure $ createFunction context binder expr
+  where
+    -- Helper to identify Core artifacts introduced by Records.
+    -- Used to remove/ignore them.
+    isInternalGHCBinder name =
+      "$" `isPrefixOf` name || "fail" `isPrefixOf` name
 
 --- HELPERS ---
 
