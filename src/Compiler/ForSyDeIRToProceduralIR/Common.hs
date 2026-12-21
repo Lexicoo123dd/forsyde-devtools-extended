@@ -310,8 +310,7 @@ translateStructs (IRSystem _ _ irSignals irFunctions) =
    where
       dataTypes =
         [sigType | IRSignal _ sigType _ _ <- irSignals]
-        ++ [ty | IRFunction _ _ (ins, outs) <- irFunctions, ty <- ins ++ outs]
-        ++ [ty | IRFunction _ (Just expr) _ <- irFunctions, ty <- collectExprTypes expr]
+        ++ [ty | IRFunction _ (Just expr) (ins, outs) <- irFunctions, ty <- ins ++ outs ++ (collectExprTypes expr)]
       -- Helper to collect all structs
       collectStructs :: DataType -> [(String, [(DataType, String)])]
       collectStructs (TStruct name fields) =

@@ -12,7 +12,6 @@ import Data.Maybe (mapMaybe)
 import GHC.Core.Multiplicity (scaledThing)
 import GHC.Core.Type
 import GHC.Plugins
-import qualified Distribution.TestSuite as AST
 
 -- | A function type can contain multiple function arrows,
 -- for example: Float -> Int -> Bool.
